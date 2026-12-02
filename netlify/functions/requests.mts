@@ -2,6 +2,18 @@ import {
   requestsStore, loadSpecSelection, currentUser, nextRequestId, json, unauthorized, forbidden,
   type SpecProfileRecord
 } from '../lib/store.mts';
+import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
+
+// The rows a request adds to its email: how much is on it, its job spec, and —
+// once it is on the schedule — its build week.
+function emailDetails(rec: any): Detail[] {
+  const lines: any[] = Array.isArray(rec.lines) ? rec.lines : [];
+  const pieces = lines.reduce((n, l) => n + (Number(l?.qty) || 0), 0);
+  const rows: Detail[] = [['Assemblies', `${lines.length} line${lines.length === 1 ? '' : 's'} · ${pieces} piece${pieces === 1 ? '' : 's'}`]];
+  if (rec.profileName) rows.push(['Job spec', String(rec.profileName)]);
+  if (rec.week) rows.push(['Build week', `Week of ${fmtDay(rec.week) || rec.week}`]);
+  return rows;
+}
 
 const STATUSES = ['Submitted', 'Scheduled', 'In Build', 'Ready', 'Closed'];
 const isoMonday = () => {
@@ -117,6 +129,7 @@ export default async function handler(req: Request, context: any) {
       id: reqId,
       job,
       by: user.name, // the signed-in account, never client-supplied
+      byUser: user.username, // who to email about it later — the display name can change, this cannot
       needBy: typeof body.needBy === 'string' ? body.needBy : '',
       priority: body.priority === 'Hot' ? 'Hot' : 'Standard',
       notes: String(body.notes || ''),
@@ -128,6 +141,7 @@ export default async function handler(req: Request, context: any) {
       createdAt: new Date().toISOString()
     };
     await store.setJSON(reqId, record);
+    await notifyNew(req, 'request', record, user, () => emailDetails(record));
     return json({ request: record }, 201);
   }
 
@@ -144,15 +158,18 @@ export default async function handler(req: Request, context: any) {
       if ('status' in body) {
         if (user.role === 'foreman') return forbidden();
         if (!STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
+        const before = rec.status;
         rec.status = body.status;
         if (rec.status === 'Scheduled' && !rec.week) rec.week = isoMonday();
         await store.setJSON(id, rec);
+        await notifyStatus(req, 'request', rec, before, user, () => emailDetails(rec));
         return json({ request: rec });
       }
 
       // Build-week assignment / clearing — prefab & admin only.
       if ('week' in body) {
         if (user.role === 'foreman') return forbidden();
+        const before = rec.status;
         if (body.week === null) {
           rec.week = null;
           rec.status = 'Submitted';
@@ -162,6 +179,8 @@ export default async function handler(req: Request, context: any) {
           if (rec.status === 'Submitted') rec.status = 'Scheduled';
         }
         await store.setJSON(id, rec);
+        // putting a request on the schedule is what moves it to Scheduled
+        await notifyStatus(req, 'request', rec, before, user, () => emailDetails(rec));
         return json({ request: rec });
       }
 

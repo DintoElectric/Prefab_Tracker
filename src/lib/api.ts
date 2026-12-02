@@ -4,7 +4,15 @@ import type { WiremoldTicket, WiremoldBuild } from '../data/wiremold';
 
 export interface AccountRow {
   username: string; name: string; role: Role; active: boolean; createdAt: string;
+  email: string;           // '' when none
+  notifyNew: boolean;      // gets an email for every new ticket
+  notifyStatus: boolean;   // gets an email when a ticket they submitted is Scheduled or Ready
 }
+
+// Email notification settings (admin). The Postmark token lives in Netlify;
+// this only ever learns whether it is there.
+export interface NotifyLast { at: string; what: string; to: string[]; sent: number; failed: number; error?: string; }
+export interface NotifyStatus { tokenSet: boolean; enabled: boolean; from: string; last: NotifyLast | null; }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -43,10 +51,21 @@ export const api = {
     call<{ id: string; rows: MaterialRow[] }>(`/api/materials/${id}`, { method: 'PUT', body: JSON.stringify({ rows }) }),
 
   listUsers: () => call<{ users: AccountRow[] }>('/api/users'),
-  createUser: (u: { username: string; name: string; role: Role; password: string }) =>
+  createUser: (u: { username: string; name: string; role: Role; password: string; email?: string }) =>
     call<{ user: AccountRow }>('/api/users', { method: 'POST', body: JSON.stringify(u) }),
   patchUser: (username: string, body: object) =>
     call<{ user: AccountRow }>(`/api/users/${username}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  getNotify: () => call<NotifyStatus>('/api/notify'),
+  putNotify: (body: { enabled?: boolean; from?: string }) =>
+    call<NotifyStatus>('/api/notify', { method: 'PUT', body: JSON.stringify(body) }),
+  // Reports how it went either way, so read the body even when it says no.
+  testNotify: async () => {
+    const res = await fetch('/api/notify/test', { method: 'POST', credentials: 'same-origin' });
+    const data = await res.json().catch(() => ({}));
+    if (!('ok' in data)) throw new Error((data as any).error || `Request failed (${res.status})`);
+    return data as NotifyStatus & { ok: boolean; error?: string; to?: string };
+  },
 
   listProfiles: () => call<{ profiles: SpecProfile[] }>('/api/profiles'),
   createProfile: (p: { name: string; notes?: string; limits: SpecProfileLimits; active?: boolean }) =>

@@ -1,8 +1,22 @@
 import { getStore } from '@netlify/blobs';
 import { configStore, currentUser, json, unauthorized, forbidden } from '../lib/store.mts';
 import {
-  cleanSheetInput, WP_STATUSES, sniffFileType, cleanFileName, MAX_FILE_BYTES, MAX_FILES
+  cleanSheetInput, WP_STATUSES, sniffFileType, cleanFileName, MAX_FILE_BYTES, MAX_FILES,
+  buildReport, fmtFeet, systemDef
 } from '../../src/data/wirepulls.ts';
+import { notifyNew, notifyStatus, type Detail } from '../lib/notify.mts';
+
+// The rows a pull sheet adds to its email: where it is, and how much wire.
+function emailDetails(rec: any): Detail[] {
+  const report = buildReport(rec.boxes, rec.system, rec);
+  const boxes = rec.boxes.length;
+  return [
+    ['Panel', String(rec.panel || '')],
+    ['Floor', String(rec.floor || '')],
+    ['Voltage', systemDef(rec.system).label],
+    ['Wire', `${report.wires} wire${report.wires === 1 ? '' : 's'} in ${boxes} box${boxes === 1 ? '' : 'es'} · ${fmtFeet(report.feet)}`]
+  ];
+}
 
 // One blob per submitted wire pull sheet, keyed by its WP- number. Attached
 // panel schedules live in their own store, keyed "<sheet id>/<file id>".
@@ -70,11 +84,13 @@ export default async function handler(req: Request, _context: any) {
       id: sheetId,
       ...clean.value,
       by: user.name, // the signed-in account, never client-supplied
+      byUser: user.username, // who to email about it later — the display name can change, this cannot
       status: 'Submitted',
       files: [],
       createdAt: new Date().toISOString()
     };
     await store.setJSON(sheetId, record);
+    await notifyNew(req, 'wirepull', record, user, () => emailDetails(record));
     return json({ sheet: record }, 201);
   }
 
@@ -145,8 +161,10 @@ export default async function handler(req: Request, _context: any) {
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
       if (!('status' in body)) return json({ error: 'Nothing to update' }, 400);
       if (!WP_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
+      const before = rec.status;
       rec.status = body.status;
       await store.setJSON(id, rec);
+      await notifyStatus(req, 'wirepull', rec, before, user, () => emailDetails(rec));
       return json({ sheet: rec });
     }
 

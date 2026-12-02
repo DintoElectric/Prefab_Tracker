@@ -1,0 +1,46 @@
+/* ── Users tab: email notifications ──
+   Loaded before app.css, so anything that has to beat an app.css rule doubles
+   up its selector (.users-col.nt-wide) rather than relying on order. */
+
+.users-col.nt-wide { max-width: 1200px; }
+
+/* the panel: switch, From address, test */
+.nt-panel { background: #fff; border: 1px solid var(--color-neutral-300); margin-top: 18px; padding: 18px; }
+.nt-hd { display: flex; align-items: center; gap: 12px; }
+.nt-hd h3 { font-family: var(--font-heading); font-weight: 800; font-size: 15px; margin: 0; }
+.nt-state { font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 4px 10px; border: 1px solid var(--color-neutral-400); color: var(--color-neutral-700); background: var(--color-neutral-100); }
+.nt-state.on { background: #1f7a3d; border-color: #1f7a3d; color: #fff; }
+.nt-help { font-size: 12px; color: var(--color-neutral-600); line-height: 1.5; margin: 6px 0 0; }
+.nt-help b { color: var(--color-text); }
+.nt-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.nt-steps li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
+.nt-steps li.todo { color: var(--color-accent-700); font-weight: 700; }
+.nt-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font-size: 11px; font-weight: 800; color: #fff; background: #1f7a3d; margin-top: 1px; }
+.nt-steps li.todo .nt-mark { background: var(--color-accent); }
+.nt-from { margin-top: 16px; max-width: 560px; }
+.nt-from label { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-neutral-600); margin-bottom: 6px; }
+.nt-row { display: flex; gap: 8px; }
+.nt-row .input { flex: 1; min-width: 0; height: 46px; font-size: 15px; }
+.nt-row .btn { height: 46px; padding: 0 20px; font-size: 13px; }
+.nt-acts { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.nt-acts .btn { height: 46px; padding: 0 20px; font-size: 13px; }
+.nt-acts .btn:disabled, .nt-row .btn:disabled { opacity: .45; cursor: not-allowed; }
+.nt-good, .nt-bad { margin-top: 10px; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.nt-good { color: #1f7a3d; }
+.nt-bad { color: var(--color-accent-700); }
+.nt-last { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-neutral-200); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; }
+.nt-last .k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-neutral-600); flex: none; }
+.nt-last .nt-help, .nt-last .nt-bad { margin: 0; }
+.nt-last .nt-bad { font-size: 12.5px; }
+
+/* the accounts table: email and the two ticks */
+.nt-tablewrap { overflow-x: auto; margin-top: 18px; }
+.nt-tablewrap .users-table { margin-top: 0; min-width: 990px; }
+.nt-uname { font-size: 11px; color: var(--color-neutral-600); margin-top: 2px; }
+.nt-email { width: 100%; height: 38px; font-size: 13px; padding: 0 10px; }
+.nt-email.bad { border-color: var(--color-accent); background: var(--color-accent-100); }
+.nt-email::placeholder { color: var(--color-neutral-500); }
+.nt-checks label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; padding: 2px 0; white-space: nowrap; }
+.nt-checks input { width: 17px; height: 17px; margin: 0; accent-color: var(--color-text); cursor: pointer; }
+.nt-checks.noemail label { color: var(--color-neutral-500); }
+.nt-under { margin-top: 8px; }

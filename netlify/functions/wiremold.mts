@@ -1,6 +1,19 @@
 import { getStore } from '@netlify/blobs';
 import { configStore, currentUser, json, unauthorized, forbidden } from '../lib/store.mts';
-import { cleanTicketInput, WM_STATUSES } from '../../src/data/wiremold.ts';
+import { cleanTicketInput, WM_STATUSES, ticketTotals, fillBuild, fmtFeetDecimal } from '../../src/data/wiremold.ts';
+import { notifyNew, notifyStatus, type Detail } from '../lib/notify.mts';
+
+// The rows a wiremold ticket adds to its email: how many builds and devices,
+// and how much wire. (fillBuild first: a ticket stored before a field existed
+// doesn't have it.)
+function emailDetails(rec: any): Detail[] {
+  const t = ticketTotals(rec.builds.map(fillBuild));
+  return [
+    ['Builds', `${t.builds} build${t.builds === 1 ? '' : 's'} · ${t.runs} run${t.runs === 1 ? '' : 's'}`],
+    ['Devices', String(t.devices)],
+    ['Wire', t.wireInches ? fmtFeetDecimal(t.wireInches) : 'None — data jacks only']
+  ];
+}
 
 // One blob per wiremold ticket, keyed by its WM- number. A ticket holds many
 // builds, the same way a wire pull sheet holds many boxes.
@@ -61,10 +74,12 @@ export default async function handler(req: Request, _context: any) {
       id: ticketId,
       ...clean.value,
       by: user.name, // the signed-in account, never client-supplied
+      byUser: user.username, // who to email about it later — the display name can change, this cannot
       status: 'Submitted',
       createdAt: new Date().toISOString()
     };
     await store.setJSON(ticketId, record);
+    await notifyNew(req, 'wiremold', record, user, () => emailDetails(record));
     return json({ ticket: record }, 201);
   }
 
@@ -79,8 +94,10 @@ export default async function handler(req: Request, _context: any) {
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
       if (!('status' in body)) return json({ error: 'Nothing to update' }, 400);
       if (!WM_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
+      const before = rec.status;
       rec.status = body.status;
       await store.setJSON(id, rec);
+      await notifyStatus(req, 'wiremold', rec, before, user, () => emailDetails(rec));
       return json({ ticket: rec });
     }
 

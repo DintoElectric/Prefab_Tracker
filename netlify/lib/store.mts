@@ -12,6 +12,11 @@ export interface UserRecord {
   hash: string;
   active: boolean;
   createdAt: string;
+  // Email notifications (see netlify/lib/notify.mts). All optional: accounts
+  // created before notifications existed simply don't have them.
+  email?: string;          // where this person's notifications go; '' or absent = none
+  notifyNew?: boolean;     // gets an email for every new ticket (absent = yes for the prefab role)
+  notifyStatus?: boolean;  // gets an email when a ticket they submitted is Scheduled or Ready (absent = yes)
 }
 
 export const usersStore = () => getStore('users');

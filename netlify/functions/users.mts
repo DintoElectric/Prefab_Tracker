@@ -2,11 +2,20 @@ import {
   usersStore, currentUser, ensureSeed, hashPassword, json, unauthorized, forbidden,
   type UserRecord, type Role
 } from '../lib/store.mts';
+import { isEmail, wantsNew, wantsStatus } from '../lib/notify.mts';
 
 const ROLES: Role[] = ['foreman', 'prefab', 'admin'];
+// What the Users tab sees. The two notification answers are sent resolved
+// (a plain yes/no), so the screen never has to know the role defaults.
 const pub = (u: UserRecord) => ({
-  username: u.username, name: u.name, role: u.role, active: u.active, createdAt: u.createdAt
+  username: u.username, name: u.name, role: u.role, active: u.active, createdAt: u.createdAt,
+  email: u.email || '', notifyNew: wantsNew(u), notifyStatus: wantsStatus(u)
 });
+// '' clears the address. Anything else has to look like one.
+const cleanEmail = (raw: unknown): { ok: true; email: string } | { ok: false } => {
+  const email = String(raw ?? '').trim().toLowerCase();
+  return !email || isEmail(email) ? { ok: true, email } : { ok: false };
+};
 
 export default async function handler(req: Request, context: any) {
   const user = await currentUser(req);
@@ -40,9 +49,12 @@ export default async function handler(req: Request, context: any) {
     if (!name) return json({ error: 'Display name is required' }, 400);
     if (!ROLES.includes(role)) return json({ error: 'Role must be foreman, prefab, or admin' }, 400);
     if (password.length < 8) return json({ error: 'Password must be at least 8 characters' }, 400);
+    const mail = cleanEmail(body.email);
+    if (!mail.ok) return json({ error: 'That does not look like an email address' }, 400);
     if (await store.get(uname)) return json({ error: 'That username is taken' }, 409);
     const { salt, hash } = hashPassword(password);
     const rec: UserRecord = { username: uname, name, role, salt, hash, active: true, createdAt: new Date().toISOString() };
+    if (mail.email) rec.email = mail.email;
     await store.setJSON(uname, rec);
     return json({ user: pub(rec) }, 201);
   }
@@ -51,7 +63,8 @@ export default async function handler(req: Request, context: any) {
     const rec = (await store.get(username, { type: 'json' })) as UserRecord | null;
     if (!rec) return json({ error: 'User not found' }, 404);
 
-    // PATCH /api/users/:username — reset password, change role/name, activate/deactivate.
+    // PATCH /api/users/:username — reset password, change role/name, activate/deactivate,
+    // set the email address and which notifications it gets.
     if (req.method === 'PATCH') {
       let body: any;
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
@@ -74,6 +87,13 @@ export default async function handler(req: Request, context: any) {
         }
         rec.active = Boolean(body.active);
       }
+      if ('email' in body) {
+        const mail = cleanEmail(body.email);
+        if (!mail.ok) return json({ error: 'That does not look like an email address' }, 400);
+        rec.email = mail.email;
+      }
+      if ('notifyNew' in body) rec.notifyNew = body.notifyNew === true;
+      if ('notifyStatus' in body) rec.notifyStatus = body.notifyStatus === true;
       await store.setJSON(username, rec);
       return json({ user: pub(rec) });
     }
