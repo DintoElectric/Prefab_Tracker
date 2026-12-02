@@ -141,6 +141,30 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
   const isDouble = d.channels === 2;
   const allPlace: Place = d.place === 'bottom' ? 'bottom' : 'top';
   const placeOf = (k: number): Place => (isPlace((d.places || [])[k]) ? (d.places[k] as Place) : allPlace);
+  const idx = Array.from({ length: deviceCount }, (_, k) => k);   // 0 … deviceCount-1
+  // one device's type
+  const setType = (k: number, t: string) => {
+    const types = (d.types || []).slice();
+    while (types.length < deviceCount) types.push('');
+    types[k] = t;
+    onPatch({ types });
+  };
+  // every device now sitting in one row of a double. (Sets those devices; a
+  // device moved to the other row afterward keeps the type it has.)
+  const setRowType = (row: Place, t: DeviceType) => {
+    const types = (d.types || []).slice();
+    while (types.length < deviceCount) types.push('');
+    for (const k of idx) if (placeOf(k) === row) types[k] = t;
+    onPatch({ types });
+  };
+  // A button is lit only when it is true of every device it covers — a build
+  // with duplexes on top and data jacks below lights neither "every device" button.
+  const everyIs = (t: DeviceType) => (deviceCount ? idx.every(k => typeOf(k) === t) : allType === t);
+  const everyIn = (x: Place) => (deviceCount ? idx.every(k => placeOf(k) === x) : allPlace === x);
+  // the device-type panel: a double is split into its two rows, a single is one group
+  const typeGroups: { key: 'top' | 'bottom' | 'all'; title: string; devices: number[] }[] = isDouble
+    ? PLACES.map(x => ({ key: x.v, title: x.v === 'top' ? 'Top row' : 'Bottom row', devices: idx.filter(k => placeOf(k) === x.v) }))
+    : [{ key: 'all', title: '', devices: idx }];
   const anyDouble = deviceCount > 0
     ? Array.from({ length: deviceCount }, (_, k) => typeOf(k)).includes('double')
     : d.deviceType === 'double';
@@ -200,7 +224,7 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
               <span className="wm-lbl">Devices sit in</span>
               <div className="wm-seg" role="group" aria-label={`${p} device channel`}>
                 {PLACES.map(x => (
-                  <button key={x.v} type="button" aria-pressed={allPlace === x.v} className={'chip' + (allPlace === x.v ? ' sel' : '')}
+                  <button key={x.v} type="button" aria-pressed={everyIn(x.v)} className={'chip' + (everyIn(x.v) ? ' sel' : '')}
                     onClick={() => onPatch({ place: x.v, places: [] })}>{x.label}</button>
                 ))}
               </div>
@@ -258,16 +282,74 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
             </div>
           </div>
 
-          {/* the device boxes: duplex or double duplex, standing up or along the raceway */}
+          {/* what each box is — duplex, double duplex or data jack — set for every device, a whole row, or one device */}
           <div className="wm-f">
-            <span className="wm-lbl">Device boxes</span>
+            <span className="wm-lbl">Device type</span>
+            <span className="wm-mini">Every device</span>
             <div className="wm-seg" role="group" aria-label={`${p} device type`}>
               {DEVICE_TYPES.map(t => (
-                <button key={t.v} type="button" aria-pressed={d.deviceType === t.v} className={'chip' + (d.deviceType === t.v ? ' sel' : '')}
+                <button key={t.v} type="button" aria-pressed={everyIs(t.v)} className={'chip' + (everyIs(t.v) ? ' sel' : '')}
                   onClick={() => onPatch({ deviceType: t.v, types: [] })}>{t.label}</button>
               ))}
             </div>
-            <label className="wm-check">
+            {deviceCount > 0 ? (
+              <div className="wm-types">
+                {typeGroups.map(g => (
+                  <div className="wm-types-row" key={g.key} data-row={g.key}>
+                    {g.key !== 'all' && (
+                      <div className="wm-types-hd">
+                        <b>{g.title}</b>
+                        <span>{g.devices.length ? `${g.devices.length} device${g.devices.length === 1 ? '' : 's'}` : 'no devices in this row'}</span>
+                      </div>
+                    )}
+                    {g.key !== 'all' && g.devices.length > 0 && (
+                      <>
+                        <span className="wm-mini">Whole row</span>
+                        <div className="wm-seg sm" role="group" aria-label={`${p} ${g.key} row type`}>
+                          {DEVICE_TYPES.map(t => {
+                            const on = g.devices.every(k => typeOf(k) === t.v);
+                            return (
+                              <button key={t.v} type="button" aria-pressed={on} className={'chip' + (on ? ' sel' : '')}
+                                onClick={() => setRowType(g.key as Place, t.v)}>{t.label}</button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                    {g.devices.length > 0 && (
+                      <>
+                        <span className="wm-mini">One device</span>
+                        <div className="wm-each">
+                          {g.devices.map(k => (
+                            <div className="wm-each-item" key={k}>
+                              <b>{k + 1}</b>
+                              <i className="wm-sw" style={{ background: colorOf(k).hex }} aria-hidden="true" />
+                              <select aria-label={`${p} device ${k + 1} type`} value={typeOf(k)} onChange={ev => setType(k, ev.target.value)}>
+                                {DEVICE_TYPES.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
+                              </select>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="wm-help">
+                Enter the device count and each device shows up here, so you can set {isDouble ? 'a whole row or ' : ''}one device on its own.
+              </div>
+            )}
+            <div className="wm-help">
+              Set every device at once{isDouble ? ', everything in the top or bottom row,' : ''} or one device at a time.
+              A data jack takes the room of a duplex and gets no power wire.
+            </div>
+          </div>
+
+          {/* the device boxes: standing up or along the raceway, and how much of the run each takes */}
+          <div className="wm-f">
+            <span className="wm-lbl">Device boxes</span>
+            <label className="wm-check" style={{ marginTop: 2 }}>
               <input type="checkbox" aria-label={`${p} horizontal boxes`} checked={d.horizontal}
                 onChange={ev => onPatch({ horizontal: ev.target.checked })} />
               Boxes horizontal (turned to run along the raceway)
@@ -288,9 +370,7 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
             </div>
             {e.box && <div className="wm-why">{e.box}</div>}
             <div className="wm-help">
-              These buttons set every device. To make one device different — a data jack among duplexes, say — use the
-              list of devices below. Box sizes are how much of the run one box takes up; the gray number is the standard
-              size, so type over it if yours differs.
+              How much of the run one box takes up. The gray number is the standard size — type over it if yours differs.
             </div>
           </div>
 
@@ -307,9 +387,9 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
             <div className="wm-help">Applies to every device. Ivory is the standard face color.</div>
           </div>
 
-          {/* each device on its own: color, type and — on a double — channel */}
+          {/* each device on its own: color and — on a double — channel. (Its type is set under Device type.) */}
           <div className="wm-f">
-            <span className="wm-lbl">Each device{isDouble ? ' — color, type, channel' : ' — color, type'}</span>
+            <span className="wm-lbl">Each device{isDouble ? ' — color, channel' : ' — color'}</span>
             {deviceCount === 0 && <div className="wm-help">Enter the device count to list the devices.</div>}
             {deviceCount > 0 && (
               <button type="button" className="wm-linkbtn" style={{ marginTop: 0 }} onClick={() => onPatch({ each: !d.each })}>
@@ -317,7 +397,7 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
               </button>
             )}
             {d.each && deviceCount > 0 && (
-              <div className={'wm-each wide' + (isDouble ? ' wider' : '')}>
+              <div className="wm-each wide">
                 {Array.from({ length: deviceCount }, (_, k) => {
                   const key = isDeviceColor(d.colors[k]) ? d.colors[k] : d.deviceColor;
                   return (
@@ -333,23 +413,9 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                         }}>
                         {DEVICE_COLORS.map(c => <option key={c.key} value={c.key}>{colorText(c)}</option>)}
                       </select>
-                      <select aria-label={`${p} device ${k + 1} type`} value={typeOf(k)}
-                        onChange={ev => {
-                          const types = (d.types || []).slice();
-                          while (types.length < deviceCount) types.push('');
-                          types[k] = ev.target.value;
-                          onPatch({ types });
-                        }}>
-                        {DEVICE_TYPES.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
-                      </select>
                       {isDouble && (
                         <select aria-label={`${p} device ${k + 1} channel`} value={placeOf(k)}
-                          onChange={ev => {
-                            const places = (d.places || []).slice();
-                            while (places.length < deviceCount) places.push('');
-                            places[k] = ev.target.value;
-                            onPatch({ places });
-                          }}>
+                          onChange={ev => setPlace(k, ev.target.value as Place)}>
                           {PLACES.map(x => <option key={x.v} value={x.v}>{x.v === 'top' ? 'Top' : 'Bottom'}</option>)}
                         </select>
                       )}

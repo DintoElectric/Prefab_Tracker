@@ -128,9 +128,6 @@
 .wm-devkind { font-size: 11px; font-weight: 700; color: var(--color-neutral-700); white-space: nowrap; }
 .wm-devs { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
 
-/* a double: the per-device row also carries a channel dropdown */
-.wm-each.wide.wider { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-
 /* a double: every device on a Top line or a Bottom line — tap one to move it */
 .wm-strip { margin-top: 12px; border: 1px solid var(--color-neutral-300); background: #ebe7df; overflow-x: auto; }
 .wm-strip-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
@@ -151,3 +148,18 @@
 .wm-fields { grid-template-columns: minmax(0, 1fr); }
 .wm-fields > * { min-width: 0; }
 .wm-strip { max-width: 100%; }
+
+/* device type: every device, a whole row of a double, or one device */
+.wm-f .wm-lbl + .wm-mini { margin-top: 2px; }
+.wm-types { margin-top: 10px; border: 1px solid var(--color-neutral-300); background: var(--color-neutral-100); }
+.wm-types-row { padding: 10px; }
+.wm-types-row + .wm-types-row { border-top: 2px solid var(--color-neutral-600); }
+.wm-types-hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.wm-types-hd b { font-family: var(--font-heading); font-weight: 800; font-size: 13px; }
+.wm-types-hd span { font-size: 11.5px; color: var(--color-neutral-700); }
+.wm-types .wm-mini { margin-bottom: 4px; }
+.wm-types .wm-seg + .wm-mini { margin-top: 10px; }
+.wm-types .wm-each { margin-top: 0; }
+/* the three row buttons share one line, each as wide as its words need */
+.wm-seg.sm { gap: 4px; flex-wrap: nowrap; }
+.wm-seg.sm .chip { height: 40px; min-width: 0; flex: 1 1 auto; padding: 0 8px; font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
