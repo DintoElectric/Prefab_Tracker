@@ -1,7 +1,7 @@
 import {
   wiremoldGeometry, fillBuild, formatLength, wireColor, wireLengthText, wiredChannels, seriesLabel,
-  FEED_ENDS, DEVICE_COLORS, sizeLabel,
-  type WiremoldBuild, type WireColor, type DeviceType, type DeviceColor, type Place
+  FEED_ENDS, DEVICE_COLORS, END_FITS, RECEPTACLES, sizeLabel, roleLabel, materialLabel, conductorSize, receptacleDef,
+  type WiremoldBuild, type WireColor, type DeviceType, type DeviceColor, type Place, type EndFit
 } from '../data/wiremold';
 
 // To-scale shop sketch of one wiremold build, drawn from wiremoldGeometry().
@@ -20,6 +20,8 @@ const BAR_CY = 94;        // centerline of the raceway, within a row
 const DIM_Y = 54;         // dimension line, within a row
 const DEV_H = 50;         // a box standing up
 const MIN_BOX_PX = 6;     // never draw a box thinner than this
+// The badge marked on a box for each receptacle that isn't the standard 5-20R.
+export const BADGE: Record<string, string> = { gfci: 'G', usb: 'U', '5-15R': '15' };
 
 const ink = 'var(--color-text)';
 const accent = 'var(--color-accent)';
@@ -30,11 +32,12 @@ const hair = 'var(--color-neutral-400)';
 // shows its two outlets — stacked when the box stands up, side by side when it
 // lies along the raceway. A data jack shows the triangle used for a data outlet
 // on the drawings instead.
-function DeviceBox({ cx, cy, w, h, type, horizontal, color, place }: {
-  cx: number; cy: number; w: number; h: number; type: DeviceType; horizontal: boolean; color: DeviceColor; place: Place;
+function DeviceBox({ cx, cy, w, h, type, horizontal, color, place, recept }: {
+  cx: number; cy: number; w: number; h: number; type: DeviceType; horizontal: boolean; color: DeviceColor; place: Place; recept: string;
 }) {
   const units = type === 'double' ? 2 : 1;
   const unitW = w / units;
+  const tag = BADGE[recept] || '';
   const x0 = cx - w / 2, y0 = cy - h / 2;
   const marks: JSX.Element[] = [];
   for (let u = 0; u < units; u++) {
@@ -70,6 +73,13 @@ function DeviceBox({ cx, cy, w, h, type, horizontal, color, place }: {
         <line x1={cx} y1={y0 + 3} x2={cx} y2={y0 + h - 3} stroke={color.ink} strokeWidth={1} opacity={0.45} />
       )}
       {marks}
+      {/* a badge on the box's corner for anything but the standard 5-20R: G = GFCI, U = USB, 15 = 5-15R */}
+      {tag && (
+        <g className="wm-recept-badge" data-badge={tag}>
+          <circle cx={x0 + w} cy={y0} r={7} fill="#fff" stroke="#201e1d" strokeWidth={1.4} />
+          <text x={x0 + w} y={y0 + 3.2} textAnchor="middle" fontSize={tag.length > 1 ? 7.5 : 9} fontWeight={800} style={{ fill: '#201e1d' }}>{tag}</text>
+        </g>
+      )}
     </g>
   );
 }
@@ -166,6 +176,10 @@ export function WiremoldDiagram({ build: raw }: { build: WiremoldBuild }) {
             {!isFirst && <path d={`M ${xl - 3},${y(barTop - 5)} L ${xl + 3},${y(barTop + barH + 5)}`} style={{ stroke: muted }} strokeWidth={2} />}
             {!isLast && <path d={`M ${xr - 3},${y(barTop - 5)} L ${xr + 3},${y(barTop + barH + 5)}`} style={{ stroke: muted }} strokeWidth={2} />}
 
+            {/* what closes each end of the run: an end cap, or a corner */}
+            {isFirst && <EndFitting kind={build.endLeft} side="left" x={xl} top={y(barTop)} h={barH} labelY={y(BAR_CY + 54)} />}
+            {isLast && <EndFitting kind={build.endRight} side="right" x={xr} top={y(barTop)} h={barH} labelY={y(BAR_CY + 54)} />}
+
             {/* feed: a whip, or the wire end capped */}
             {wired && isFirst && feedLeft && <FeedArrow x={xl} cy={y(feedCy)} capTop={y(barTop - 5)} capH={barH + 10} dir="right" whipIn={build.whipIn} />}
             {wired && isLast && feedRight && <FeedArrow x={xr} cy={y(feedCy)} capTop={y(barTop - 5)} capH={barH + 10} dir="left" whipIn={build.whipIn} />}
@@ -210,7 +224,7 @@ export function WiremoldDiagram({ build: raw }: { build: WiremoldBuild }) {
               return (
                 <g key={'d' + d.index}>
                   <DeviceBox cx={cx} cy={y(boxCy(d.place))} w={Math.max(MIN_BOX_PX, d.widthIn * pxIn)} h={boxH}
-                    type={d.type} horizontal={g.horizontal} color={d.color} place={d.place} />
+                    type={d.type} horizontal={g.horizontal} color={d.color} place={d.place} recept={build.receptacles[d.index] || ''} />
                   {neighbor >= 14 && (
                     <text x={cx} y={y(labelY)} textAnchor="middle" style={{ fill: ink }} fontSize={12} fontWeight={800}
                       fontFamily="var(--font-heading)">{d.index + 1}</text>
@@ -225,6 +239,37 @@ export function WiremoldDiagram({ build: raw }: { build: WiremoldBuild }) {
         );
       })}
     </svg>
+  );
+}
+
+// The fitting that closes one end of the run, drawn over the last few inches of
+// the raceway and named underneath, outside the run. An end cap is a solid
+// block; an internal or external corner turns the run into or out of the wall
+// (shown as a mitred block, the diagonal leaning the way it turns); a flat
+// corner turns the run along the wall, so a short stub rises from the end.
+function EndFitting({ kind, side, x, top, h, labelY }: {
+  kind: EndFit; side: 'left' | 'right'; x: number; top: number; h: number; labelY: number;
+}) {
+  const s = side === 'left' ? 1 : -1;            // inward from the end
+  const wv = 9;                                   // how much of the run it covers, in px
+  const x1 = Math.min(x, x + s * wv), x2 = Math.max(x, x + s * wv);
+  const def = END_FITS.find(f => f.v === kind)!;
+  const out = x - s * 36;                          // label sits outside the run
+  return (
+    <g className="wm-endfit" data-kind={kind} data-side={side}>
+      {kind === 'cap' && <rect x={x1} y={top - 3} width={wv} height={h + 6} rx={1.5} fill="#5d5955" />}
+      {(kind === 'internal' || kind === 'external') && (
+        <>
+          <rect x={x1} y={top - 3} width={wv} height={h + 6} fill="#d9d3c8" stroke="#5d5955" strokeWidth={1.4} />
+          <line x1={kind === 'internal' ? x1 : x2} y1={top - 3} x2={kind === 'internal' ? x2 : x1} y2={top + h + 3} stroke="#5d5955" strokeWidth={1.4} />
+        </>
+      )}
+      {kind === 'flat' && (
+        <path d={`M ${x1},${top + h + 3} L ${x1},${top - 22} L ${x2},${top - 22} L ${x2},${top + h + 3} Z`}
+          fill="#d9d3c8" stroke="#5d5955" strokeWidth={1.4} />
+      )}
+      <text x={out} y={labelY} textAnchor="middle" style={{ fill: 'var(--color-text)' }} fontSize={9} fontWeight={800} letterSpacing={0.2}>{def.short}</text>
+    </g>
   );
 }
 
@@ -275,6 +320,13 @@ export function WiremoldFigure({ build: raw }: { build: WiremoldBuild }) {
     { type: 'duplex', label: 'duplex' }, { type: 'double', label: 'double duplex' }, { type: 'data', label: 'data jack' }
   ];
   const hasWire = wiredChannels(build).length > 0;
+  // receptacles on this build, by kind — a double duplex is two
+  const rc = new Map<string, number>();
+  build.deviceTypes.forEach((t, i) => { if (t !== 'data') rc.set(build.receptacles[i] || '', (rc.get(build.receptacles[i] || '') || 0) + (t === 'double' ? 2 : 1)); });
+  const recepts = [
+    ...RECEPTACLES.filter(r => rc.has(r.v)).map(r => ({ v: r.v, label: r.label, n: rc.get(r.v)! })),
+    ...(rc.has('') ? [{ v: '', label: 'not specified', n: rc.get('')! }] : [])
+  ];
   const boxes = kinds.map(k => {
     const idx = build.deviceTypes.map((t, i) => (t === k.type ? i : -1)).filter(i => i >= 0);
     const sizes = Array.from(new Set(idx.map(i => build.widthsIn[i])));
@@ -288,6 +340,7 @@ export function WiremoldFigure({ build: raw }: { build: WiremoldBuild }) {
         <div className="wm-legend-row">
           <span className="wm-legend-k">Raceway</span>
           <span className="wm-key"><b>{seriesLabel(build.series)}</b></span>
+          <span className="wm-key">{materialLabel(build.material)}</span>
           <span className="wm-key">{build.channels === 2 ? 'Double (two-channel)' : 'Single'}</span>
           <span className="wm-key">{formatLength(build.lengthIn)} long</span>
         </div>
@@ -313,15 +366,31 @@ export function WiremoldFigure({ build: raw }: { build: WiremoldBuild }) {
             </span>
           ))}
         </div>
+        {recepts.length > 0 && (
+          <div className="wm-legend-row">
+            <span className="wm-legend-k">Receptacles</span>
+            {recepts.map(r => (
+              <span key={r.v} className="wm-key">
+                {BADGE[r.v] && <i className="wm-badge-key">{BADGE[r.v]}</i>}<b>{r.n}</b>&nbsp;× {r.label}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="wm-legend-row">
+          <span className="wm-legend-k">Ends</span>
+          <span className="wm-key">Left: <b>&nbsp;{END_FITS.find(f => f.v === build.endLeft)!.label}</b></span>
+          <span className="wm-key">Right: <b>&nbsp;{END_FITS.find(f => f.v === build.endRight)!.label}</b></span>
+        </div>
         <div className="wm-legend-row">
           <span className="wm-legend-k">Wire</span>
           <span className="wm-key"><b>{sizeLabel(build.wire.size)} {build.wire.type}</b></span>
           {build.wire.conductors.map((c, i) => {
             const col = wireColor(c.color);
+            const size = conductorSize(c, build.wire);
             return (
               <span key={i} className="wm-key">
                 <i className="wm-sw wire" style={{ background: col.tracer ? `repeating-linear-gradient(90deg, ${col.hex} 0 5px, ${col.tracer} 5px 9px)` : col.hex }} />
-                {c.role[0].toUpperCase() + c.role.slice(1)} · {col.label}
+                {roleLabel(c.role)} · {col.label}{size !== build.wire.size && <b>&nbsp;· {sizeLabel(size)}</b>}
               </span>
             );
           })}

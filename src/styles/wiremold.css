@@ -57,7 +57,7 @@
 .wm-fig svg { border: 1px solid var(--color-neutral-300); }
 .wm-legend { padding-top: 10px; display: grid; gap: 7px; font-size: 12.5px; }
 .wm-legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.wm-legend-k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-neutral-600); width: 70px; flex: none; }
+.wm-legend-k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-neutral-600); width: 96px; flex: none; }
 .wm-key { display: inline-flex; align-items: center; white-space: nowrap; }
 .wm-note { font-size: 11.5px; color: var(--color-neutral-600); }
 
@@ -163,3 +163,34 @@
 /* the three row buttons share one line, each as wide as its words need */
 .wm-seg.sm { gap: 4px; flex-wrap: nowrap; }
 .wm-seg.sm .chip { height: 40px; min-width: 0; flex: 1 1 auto; padding: 0 8px; font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
+
+/* receptacles: a dropdown for every device, a row, and one device */
+.wm-recept { width: 100%; height: 42px; font-size: 14px; }
+.wm-types .wm-recept { margin-top: 8px; height: 38px; font-size: 13px; }
+.wm-each.dev { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.wm-each.dev .wm-each-item select { flex: 1 1 0; }
+.wm-norecept { flex: 1 1 0; font-size: 11.5px; color: var(--color-neutral-600); text-align: center; }
+
+/* conductors: role, color, size */
+.wm-cond { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 70px 34px; gap: 6px; }
+.wm-cond select { font-size: 13px; padding-left: 6px; padding-right: 2px; }
+.wm-cond .wm-colorrow { gap: 6px; }
+.wm-cond .wm-colorrow .wm-sw { width: 18px; height: 18px; flex: none; }
+.wm-cond-hd { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--color-neutral-600); margin-bottom: -4px; }
+.wm-cond select.own { font-weight: 800; border-color: var(--color-text); background: #fff7e0; }
+.wm-addcond { display: flex; gap: 16px; flex-wrap: wrap; }
+.wm-addcond .wm-linkbtn { margin-top: 0; }
+.wm-ownsize { font-weight: 800; }
+@media (max-width: 520px) { .wm-cond { grid-template-columns: 1fr 1fr; } .wm-cond-hd { display: none; } }
+
+/* Harry's device list: the receptacle */
+.wm-devrecept { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; padding: 2px 6px; border: 1px solid var(--color-neutral-500); margin-right: 6px; }
+
+/* receptacles and fittings to pull, under the wire to cut */
+.wm-pull { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 14px; }
+.wm-pull-col { min-width: 220px; flex: 1 1 220px; }
+.wm-pull .k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-neutral-600); margin-bottom: 6px; }
+.wm-pull-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--color-neutral-200); font-size: 13px; }
+.wm-pull-row b { font-family: var(--font-heading); font-weight: 800; }
+.wm-pull-note { font-size: 11px; color: var(--color-neutral-600); margin-top: 6px; }
+.wm-badge-key { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; border: 1.4px solid #201e1d; border-radius: 50%; font-style: normal; font-size: 9px; font-weight: 800; margin-right: 6px; padding: 0 2px; }

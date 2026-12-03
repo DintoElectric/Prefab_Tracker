@@ -9,6 +9,7 @@ import {
   type BendItem, type BendTicket
 } from '../data/bendtickets';
 import { fmtDate, weekLabel, type SessionUser } from '../data/model';
+import { usePeople, Submitter } from '../lib/people';
 import { api } from '../lib/api';
 import { StatusTag, PrioTag } from '../lib/ui';
 import { BendDiagram } from './BendDiagram';
@@ -84,6 +85,7 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
   ticket: BendTicket; canWork: boolean; isAdmin: boolean; startOpen: boolean;
   onAdvance: (id: string) => void; onDelete: (id: string) => void; onPrint: (id: string) => void;
 }) {
+  const people = usePeople(canWork);   // prefab and admin get the submitter's email; foremen don't need it
   const [open, setOpen] = useState(startOpen);
   const [confirmDel, setConfirmDel] = useState(false);
   const next = BD_STATUSES[Math.min(BD_STATUSES.indexOf(ticket.status) + 1, BD_STATUSES.length - 1)];
@@ -97,7 +99,10 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
         <span className="req-job">{ticket.job}</span>
         <StatusTag s={ticket.status} />
         <PrioTag p={ticket.priority} />
-        <span className="req-right">Needed {fmtDate(ticket.needBy)} · {ticket.by.replace(/ — .*$/, '')}</span>
+        <span className="req-right">
+          Needed {fmtDate(ticket.needBy)} ·{' '}
+          <Submitter people={people} name={ticket.by} username={ticket.byUser} subject={`${ticket.id} — ${ticket.job}`} />
+        </span>
       </div>
       <div className="bd-meta">
         <div><div className="k">Bends</div><div className="v">{ticket.items.length}</div></div>

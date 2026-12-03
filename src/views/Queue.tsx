@@ -3,6 +3,7 @@ import { fmtDate } from '../data/model';
 import { KINDS, kindLabel, nextStatus, type Kind, type QueueItem } from '../data/queue';
 import { StatusTag, PrioTag } from '../lib/ui';
 import '../styles/queue.css';
+import { usePeople, Submitter } from '../lib/people';
 
 // Every ticket prefab works from — catalog requests, wire pull sheets, wiremold
 // and bend tickets — in one list, newest first, with a filter for one kind.
@@ -14,6 +15,7 @@ export function Queue({ items, isAdmin, onAdvance, onDelete, onOpen }: {
   onOpen: (item: QueueItem) => void;
 }) {
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const people = usePeople();
   const [only, setOnly] = useState<Kind | 'all'>('all');
   const shown = only === 'all' ? items : items.filter(i => i.kind === only);
   const open = shown.filter(r => r.status !== 'Closed').length;
@@ -52,7 +54,7 @@ export function Queue({ items, isAdmin, onAdvance, onDelete, onOpen }: {
                 <th style={{ width: 104 }}>Ticket</th>
                 <th style={{ width: 96 }}>Type</th>
                 <th style={{ minWidth: 260 }}>Job</th>
-                <th style={{ width: 126 }}>Foreman</th>
+                <th style={{ width: 170 }}>Submitted by</th>
                 <th style={{ width: 92 }}>Needed</th>
                 <th style={{ width: 132 }}>Size</th>
                 <th style={{ width: 100 }}>Priority</th>
@@ -73,7 +75,7 @@ export function Queue({ items, isAdmin, onAdvance, onDelete, onOpen }: {
                       {r.spec && <div className="spec-tag">Spec: {r.spec}</div>}
                       <div className="s">{r.summary}</div>
                     </td>
-                    <td>{r.by.replace(/ — .*$/, '')}</td>
+                    <td><Submitter people={people} name={r.by} username={r.byUser} subject={`${r.id} — ${r.job}`} stacked /></td>
                     <td>{fmtDate(r.needBy)}</td>
                     <td>{r.size}</td>
                     <td><PrioTag p={r.priority} /></td>

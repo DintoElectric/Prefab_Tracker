@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fmtDate, type SessionUser } from '../data/model';
 import { StatusTag, PrioTag } from '../lib/ui';
+import { usePeople, Submitter } from '../lib/people';
 import { api } from '../lib/api';
 import { WiremoldFigure } from './WiremoldDiagram';
 import {
@@ -9,8 +10,11 @@ import {
   seriesDef, seriesLabel, fillBuild, isDeviceType, isPlace, conductorLength, deviceTypeLabel,
   deviceColor, wireColor, resolveDraft, emptyBuildDraft, ticketTotals, layoutBuild, formatLength,
   fmtFeetDecimal, sizeLabel, isDeviceColor, isRole, isWireColor, wireLengthText,
+  MATERIALS, RECEPTACLES, DEFAULT_RECEPTACLE, END_FITS, ROLE_COLOR,
+  isMaterial, isReceptacle, isEndFit, isWireSize, roleLabel, materialLabel, receptacleLabel, receptacleDef,
+  endFitLabel, conductorSize,
   type BuildDraft, type DraftResult, type WiremoldBuild, type WiremoldTicket, type TicketTotals, type WireRole,
-  type DeviceType, type Place
+  type DeviceType, type Place, type Conductor, type WireSize
 } from '../data/wiremold';
 import '../styles/wiremold.css';
 
@@ -23,13 +27,42 @@ function WireSwatch({ colorKey }: { colorKey: string }) {
   return <i className="wm-sw wire" style={{ background: c.tracer ? `repeating-linear-gradient(90deg, ${c.hex} 0 5px, ${c.tracer} 5px 9px)` : c.hex }} />;
 }
 
+// Receptacles and fittings to pull for the whole ticket.
+function PullList({ totals }: { totals: TicketTotals }) {
+  if (!totals.receptacles.length && !totals.dataJacks && !totals.fittings.length) return null;
+  return (
+    <div className="wm-pull">
+      {(totals.receptacles.length > 0 || totals.dataJacks > 0) && (
+        <div className="wm-pull-col">
+          <div className="k">Receptacles</div>
+          {totals.receptacles.map(r => <div key={r.v} className="wm-pull-row"><span>{r.label}</span><b>{r.count}</b></div>)}
+          {totals.dataJacks > 0 && <div className="wm-pull-row"><span>Data jacks</span><b>{totals.dataJacks}</b></div>}
+          <div className="wm-pull-note">A double duplex counts as two receptacles.</div>
+        </div>
+      )}
+      {totals.fittings.length > 0 && (
+        <div className="wm-pull-col">
+          <div className="k">End fittings</div>
+          {totals.fittings.map(f => <div key={f.v} className="wm-pull-row"><span>{f.label}</span><b>{f.count}</b></div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // The wire to cut for the whole ticket, grouped by size, type and color.
 function TotalsTable({ totals }: { totals: TicketTotals }) {
   if (!totals.lines.length) {
-    return <div className="wm-empty-note">Finish a build and the wire to cut shows up here, totaled for the whole ticket.</div>;
+    return (
+      <>
+        <div className="wm-empty-note">Finish a build and the wire to cut shows up here, totaled for the whole ticket.</div>
+        <PullList totals={totals} />
+      </>
+    );
   }
   const pieces = totals.lines.reduce((n, l) => n + l.pieces, 0);
   return (
+    <>
     <table className="wm-cut">
       <thead>
         <tr>
@@ -54,6 +87,8 @@ function TotalsTable({ totals }: { totals: TicketTotals }) {
         </tr>
       </tbody>
     </table>
+    <PullList totals={totals} />
+    </>
   );
 }
 
@@ -92,8 +127,14 @@ function cleanBuildDraft(raw: any): BuildDraft {
   // A draft typed before spacing could be measured two ways was center to center;
   // keep it meaning what it meant. (New builds start out "between boxes".)
   d.measure = raw.measure === 'clear' || raw.measure === 'center' ? raw.measure : 'center';
+  d.material = isMaterial(raw.material) ? raw.material : 'steel';
+  d.receptacle = isReceptacle(raw.receptacle) ? raw.receptacle : DEFAULT_RECEPTACLE;
+  d.recepts = Array.isArray(raw.recepts) ? raw.recepts.map((x: unknown) => (isReceptacle(x) ? x : '')) : [];
+  d.endLeft = isEndFit(raw.endLeft) ? raw.endLeft : 'cap';
+  d.endRight = isEndFit(raw.endRight) ? raw.endRight : 'cap';
   const cs = Array.isArray(raw.conductors)
-    ? raw.conductors.filter((c: any) => isRole(c?.role) && isWireColor(c?.color)).map((c: any) => ({ role: c.role as WireRole, color: c.color as string }))
+    ? raw.conductors.filter((c: any) => isRole(c?.role) && isWireColor(c?.color))
+      .map((c: any): Conductor => ({ role: c.role as WireRole, color: c.color as string, ...(isWireSize(c.size) ? { size: c.size as WireSize } : {}) }))
     : [];
   d.conductors = cs.length ? cs : base.conductors;
   return d;
@@ -122,8 +163,17 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
 }) {
   const p = `Build ${n}`;
   const deviceCount = /^\d+$/.test(d.devices.trim()) ? Math.min(parseInt(d.devices, 10), MAX_DEVICES) : 0;
-  const setConductor = (j: number, patch: Partial<{ role: WireRole; color: string }>) =>
+  const setConductor = (j: number, patch: Partial<Conductor>) =>
     onPatch({ conductors: d.conductors.map((c, k) => (k === j ? { ...c, ...patch } : c)) });
+  // A conductor's size: the build's unless it has its own ('' sends it back to the build's).
+  const setConductorSize = (j: number, size: string) =>
+    onPatch({ conductors: d.conductors.map((c, k) => {
+      if (k !== j) return c;
+      const { size: _drop, ...rest } = c;
+      return isWireSize(size) ? { ...rest, size } : rest;
+    }) });
+  const addConductor = (role: WireRole) =>
+    onPatch({ conductors: [...d.conductors, { role, color: ROLE_COLOR[role] || 'black' }] });
   const allColor = deviceColor(d.deviceColor);
   const e = res.errors;
   const gapCount = Math.max(0, deviceCount - 1);
@@ -157,6 +207,28 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
     for (const k of idx) if (placeOf(k) === row) types[k] = t;
     onPatch({ types });
   };
+  // the receptacle on one device, on a whole row, or on every device
+  const allRecept = isReceptacle(d.receptacle) ? d.receptacle : DEFAULT_RECEPTACLE;
+  const receptOf = (k: number): string => (isReceptacle((d.recepts || [])[k]) ? d.recepts[k] : allRecept);
+  const setRecept = (k: number, v: string) => {
+    const recepts = (d.recepts || []).slice();
+    while (recepts.length < deviceCount) recepts.push('');
+    recepts[k] = v;
+    onPatch({ recepts });
+  };
+  const setRowRecept = (row: Place, v: string) => {
+    const recepts = (d.recepts || []).slice();
+    while (recepts.length < deviceCount) recepts.push('');
+    for (const k of idx) if (placeOf(k) === row) recepts[k] = v;
+    onPatch({ recepts });
+  };
+  // the one receptacle every power device in `ks` has, or '' when they differ
+  const commonRecept = (ks: number[]) => {
+    const power = ks.filter(k => typeOf(k) !== 'data').map(receptOf);
+    if (!power.length) return deviceCount ? '' : allRecept;
+    return power.every(x => x === power[0]) ? power[0] : '';
+  };
+  const fixedMaterial = seriesDef(d.series)?.material;
   // A button is lit only when it is true of every device it covers — a build
   // with duplexes on top and data jacks below lights neither "every device" button.
   const everyIs = (t: DeviceType) => (deviceCount ? idx.every(k => typeOf(k) === t) : allType === t);
@@ -199,7 +271,8 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                   onPatch({
                     series: ev.target.value,
                     ...(def?.channels ? { channels: def.channels } : {}),
-                    ...(def?.horizontal !== undefined ? { horizontal: def.horizontal } : {})
+                    ...(def?.horizontal !== undefined ? { horizontal: def.horizontal } : {}),
+                    ...(def?.material ? { material: def.material } : {})
                   });
                 }}>
                 <option value="">Choose a series…</option>
@@ -216,6 +289,22 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* steel or aluminum — fixed for a series that only comes in one */}
+          <div className="wm-f">
+            <span className="wm-lbl">Raceway material</span>
+            <div className="wm-seg" role="group" aria-label={`${p} material`}>
+              {MATERIALS.map(m => {
+                const on = (fixedMaterial || d.material) === m.v;
+                return (
+                  <button key={m.v} type="button" aria-pressed={on} className={'chip' + (on ? ' sel' : '')}
+                    disabled={Boolean(fixedMaterial) && !on}
+                    onClick={() => onPatch({ material: m.v })}>{m.label}</button>
+                );
+              })}
+            </div>
+            {fixedMaterial && <div className="wm-help">The {seriesLabel(d.series)} comes in {materialLabel(fixedMaterial).toLowerCase()} only.</div>}
           </div>
 
           {/* a double has two channels: which one the devices sit in */}
@@ -292,6 +381,12 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                   onClick={() => onPatch({ deviceType: t.v, types: [] })}>{t.label}</button>
               ))}
             </div>
+            <span className="wm-mini" style={{ marginTop: 10 }}>Receptacle — every device</span>
+            <select className="wm-recept" aria-label={`${p} receptacle`} value={commonRecept(idx)}
+              onChange={ev => { if (ev.target.value) onPatch({ receptacle: ev.target.value, recepts: [] }); }}>
+              {!commonRecept(idx) && <option value="">Mixed — set below</option>}
+              {RECEPTACLES.map(r => <option key={r.v} value={r.v}>{r.label}</option>)}
+            </select>
             {deviceCount > 0 ? (
               <div className="wm-types">
                 {typeGroups.map(g => (
@@ -314,12 +409,19 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                             );
                           })}
                         </div>
+                        {g.devices.some(k => typeOf(k) !== 'data') && (
+                          <select className="wm-recept" aria-label={`${p} ${g.key} row receptacle`} value={commonRecept(g.devices)}
+                            onChange={ev => { if (ev.target.value) setRowRecept(g.key as Place, ev.target.value); }}>
+                            {!commonRecept(g.devices) && <option value="">Whole row receptacle — mixed</option>}
+                            {RECEPTACLES.map(r => <option key={r.v} value={r.v}>Whole row: {r.label}</option>)}
+                          </select>
+                        )}
                       </>
                     )}
                     {g.devices.length > 0 && (
                       <>
                         <span className="wm-mini">One device</span>
-                        <div className="wm-each">
+                        <div className="wm-each dev">
                           {g.devices.map(k => (
                             <div className="wm-each-item" key={k}>
                               <b>{k + 1}</b>
@@ -327,6 +429,13 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                               <select aria-label={`${p} device ${k + 1} type`} value={typeOf(k)} onChange={ev => setType(k, ev.target.value)}>
                                 {DEVICE_TYPES.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
                               </select>
+                              {typeOf(k) === 'data'
+                                ? <span className="wm-norecept">no receptacle</span>
+                                : (
+                                  <select aria-label={`${p} device ${k + 1} receptacle`} value={receptOf(k)} onChange={ev => setRecept(k, ev.target.value)}>
+                                    {RECEPTACLES.map(r => <option key={r.v} value={r.v}>{r.short}</option>)}
+                                  </select>
+                                )}
                             </div>
                           ))}
                         </div>
@@ -341,8 +450,8 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
               </div>
             )}
             <div className="wm-help">
-              Set every device at once{isDouble ? ', everything in the top or bottom row,' : ''} or one device at a time.
-              A data jack takes the room of a duplex and gets no power wire.
+              Set the type and receptacle for every device at once{isDouble ? ', for everything in the top or bottom row,' : ''} or
+              one device at a time. A data jack takes the room of a duplex and gets no power wire.
             </div>
           </div>
 
@@ -506,6 +615,19 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
             <div className="wm-help">Left and right as you face the run.</div>
           </div>
 
+          {/* what closes each end: an end cap, or a corner */}
+          <div className="wm-pair">
+            {(['endLeft', 'endRight'] as const).map(k => (
+              <div className="wm-f" key={k}>
+                <label htmlFor={`wm-${k}-${n}`}>{k === 'endLeft' ? 'Left end' : 'Right end'}</label>
+                <select id={`wm-${k}-${n}`} aria-label={`${p} ${k === 'endLeft' ? 'left' : 'right'} end`} value={d[k]}
+                  onChange={ev => onPatch({ [k]: ev.target.value } as Partial<BuildDraft>)}>
+                  {END_FITS.map(f => <option key={f.v} value={f.v}>{f.label}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+
           {/* whip at the fed end — blank means the wire is end capped */}
           <div className="wm-f">
             <label htmlFor={`wm-wh-${n}`}>Whip length (optional)</label>
@@ -541,9 +663,15 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                 </select>
               </div>
             </div>
+            <div className="wm-cond wm-cond-hd" aria-hidden="true"><span>Role</span><span>Color</span><span>Size</span><span /></div>
             {d.conductors.map((c, j) => (
               <div className="wm-cond" key={j}>
-                <select aria-label={`${p} conductor ${j + 1} role`} value={c.role} onChange={ev => setConductor(j, { role: ev.target.value as WireRole })}>
+                <select aria-label={`${p} conductor ${j + 1} role`} value={c.role}
+                  onChange={ev => {
+                    const role = ev.target.value as WireRole;
+                    // a ground is green, an isolated ground green with a yellow tracer
+                    setConductor(j, { role, ...(ROLE_COLOR[role] ? { color: ROLE_COLOR[role] } : {}) });
+                  }}>
                   {ROLES.map(r => <option key={r.v} value={r.v}>{r.label}</option>)}
                 </select>
                 <div className="wm-colorrow">
@@ -552,15 +680,26 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                     {WIRE_COLORS.map(w => <option key={w.key} value={w.key}>{w.label}</option>)}
                   </select>
                 </div>
+                <select aria-label={`${p} conductor ${j + 1} size`} className={c.size && c.size !== d.wireSize ? 'own' : ''}
+                  value={c.size && c.size !== d.wireSize ? c.size : ''} onChange={ev => setConductorSize(j, ev.target.value)}>
+                  <option value="">{sizeLabel(d.wireSize)}</option>
+                  {WIRE_SIZES.filter(z => z !== d.wireSize).map(z => <option key={z} value={z}>{sizeLabel(z)}</option>)}
+                </select>
                 <button type="button" className="btn btn-secondary btn-xs" aria-label={`Remove conductor ${j + 1}`}
                   onClick={() => onPatch({ conductors: d.conductors.filter((_, k) => k !== j) })}>✕</button>
               </div>
             ))}
             {e.wire && <div className="wm-why">{e.wire}</div>}
             {d.conductors.length < MAX_CONDUCTORS && (
-              <button type="button" className="wm-linkbtn" style={{ marginTop: 0 }}
-                onClick={() => onPatch({ conductors: [...d.conductors, { role: 'hot', color: 'black' }] })}>+ Add a conductor</button>
+              <div className="wm-addcond">
+                <button type="button" className="wm-linkbtn" onClick={() => addConductor('hot')}>+ Conductor</button>
+                <button type="button" className="wm-linkbtn" onClick={() => addConductor('ground')}>+ Ground</button>
+                <button type="button" className="wm-linkbtn" onClick={() => addConductor('isoground')}>+ Isolated ground</button>
+              </div>
             )}
+            <div className="wm-help">
+              Size is the wire size above unless a conductor has its own — an oversized neutral, say.
+            </div>
           </div>
         </div>
 
@@ -723,6 +862,7 @@ function BuildDetail({ b: raw, n }: { b: WiremoldBuild; n: number }) {
       <div className="wm-detail-grid">
         <dl className="wm-spec">
           <dt>Series</dt><dd>{seriesLabel(b.series)}</dd>
+          <dt>Material</dt><dd>{materialLabel(b.material)}</dd>
           <dt>Raceway</dt><dd>{b.channels === 2 ? 'Double (two-channel)' : 'Single'}</dd>
           {b.channels === 2 && (
             <>
@@ -751,15 +891,22 @@ function BuildDetail({ b: raw, n }: { b: WiremoldBuild; n: number }) {
           <dt>First box</dt>
           <dd>starts {formatLength(lay.leadIn)} from the left end{b.startIn === null ? ' (centered)' : ''}</dd>
           <dt>Last box</dt><dd>ends {formatLength(lay.tailIn)} from the right end</dd>
+          <dt>Ends</dt><dd>Left: {endFitLabel(b.endLeft)} · Right: {endFitLabel(b.endRight)}</dd>
           <dt>Fed from</dt><dd>{feed}</dd>
           <dt>Whip</dt>
           <dd>{b.whipIn ? `${formatLength(b.whipIn)}${b.feed === 'both' ? ' at each end' : ''}` : 'None — wire end capped'}</dd>
           <dt>Wire</dt><dd>{sizeLabel(b.wire.size)} {b.wire.type}</dd>
           <dt>Conductors</dt>
           <dd>
-            {b.wire.conductors.map((c, i) => (
-              <div key={i}><WireSwatch colorKey={c.color} />{c.role[0].toUpperCase() + c.role.slice(1)} · {wireColor(c.color).label}</div>
-            ))}
+            {b.wire.conductors.map((c, i) => {
+              const size = conductorSize(c, b.wire);
+              return (
+                <div key={i}>
+                  <WireSwatch colorKey={c.color} />{roleLabel(c.role)} · {wireColor(c.color).label}
+                  {size !== b.wire.size && <span className="wm-ownsize"> · {sizeLabel(size)}</span>}
+                </div>
+              );
+            })}
             <div style={{ color: 'var(--color-neutral-600)', fontWeight: 400 }}>
               {wire.sets.length === 0 ? wireLengthText(b)
                 : wire.sets.length > 1
@@ -782,6 +929,9 @@ function BuildDetail({ b: raw, n }: { b: WiremoldBuild; n: number }) {
               <span className="wm-devkind">
                 {deviceTypeLabel(b.deviceTypes[i])}{b.channels === 2 ? ` · ${b.places[i] === 'bottom' ? 'Bottom' : 'Top'}` : ''}
               </span>
+              {b.deviceTypes[i] !== 'data' && (
+                <span className="wm-devrecept">{b.receptacles[i] ? receptacleDef(b.receptacles[i])!.short : 'receptacle not specified'}</span>
+              )}
               <i className="wm-sw" style={{ background: c.hex }} aria-hidden="true" />{colorText(c)}
             </div>
           );
@@ -795,6 +945,7 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
   ticket: WiremoldTicket; canWork: boolean; isAdmin: boolean; startOpen: boolean;
   onAdvance: (id: string) => void; onDelete: (id: string) => void; onPrint: (id: string) => void;
 }) {
+  const people = usePeople(canWork);   // prefab and admin get the submitter's email; foremen don't need it
   const [open, setOpen] = useState(startOpen);
   const [confirmDel, setConfirmDel] = useState(false);
   const totals = useMemo(() => ticketTotals(ticket.builds), [ticket]);
@@ -808,7 +959,10 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
         <span className="req-job">{ticket.job}</span>
         <StatusTag s={ticket.status} />
         <PrioTag p={ticket.priority} />
-        <span className="req-right">Needed {fmtDate(ticket.needBy)} · {ticket.by.replace(/ — .*$/, '')}</span>
+        <span className="req-right">
+          Needed {fmtDate(ticket.needBy)} ·{' '}
+          <Submitter people={people} name={ticket.by} username={ticket.byUser} subject={`${ticket.id} — ${ticket.job}`} />
+        </span>
       </div>
       <div className="wm-meta">
         <div><div className="k">Builds</div><div className="v">{totals.builds}</div></div>

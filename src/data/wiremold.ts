@@ -36,7 +36,7 @@
 // no DOM, no React, no Node-only APIs.
 
 export type FeedEnd = 'left' | 'right' | 'both';
-export type WireRole = 'hot' | 'neutral' | 'ground';
+export type WireRole = 'hot' | 'neutral' | 'ground' | 'isoground';
 export type WireSize = '14' | '12' | '10' | '8';
 export type WmStatus = 'Submitted' | 'Scheduled' | 'In Build' | 'Ready' | 'Closed';
 
@@ -108,7 +108,16 @@ export interface SeriesDef {
   channels?: 1 | 2;
   horizontal?: boolean;
   box?: Record<DeviceType, number>;
+  material?: Material;          // set only when the series comes in one material
 }
+// Yale 26 05 33: surface raceway is steel (baked enamel) or aluminum.
+export type Material = 'steel' | 'aluminum';
+export const MATERIALS: { v: Material; label: string }[] = [
+  { v: 'steel', label: 'Steel' },
+  { v: 'aluminum', label: 'Aluminum' }
+];
+export const isMaterial = (m: unknown): m is Material => m === 'steel' || m === 'aluminum';
+export const materialLabel = (m: string) => MATERIALS.find(x => x.v === m)?.label || 'Not specified';
 export const SERIES: SeriesDef[] = [
   { v: '500', label: '500' },
   { v: '700', label: '700' },
@@ -118,7 +127,7 @@ export const SERIES: SeriesDef[] = [
   { v: '3000', label: '3000' },
   { v: '4000', label: '4000' },
   { v: '6000', label: '6000' },
-  { v: 'HBLALU5000', label: 'Hubbell ALU5000 (aluminum)', channels: 2, horizontal: true, box: { duplex: 12, double: 24, data: 12 } },
+  { v: 'HBLALU5000', label: 'Hubbell ALU5000 (aluminum)', channels: 2, horizontal: true, box: { duplex: 12, double: 24, data: 12 }, material: 'aluminum' },
   { v: 'other', label: 'Other — see notes' }
 ];
 export const seriesDef = (v: string): SeriesDef | undefined => SERIES.find(x => x.v === v);
@@ -126,6 +135,32 @@ export const seriesLabel = (v: string): string => seriesDef(v)?.label || v || 'N
 export const boxDefaults = (series: string, horizontal: boolean): Record<DeviceType, number> =>
   seriesDef(series)?.box || BOX_DEFAULT[horizontal ? 'horizontal' : 'vertical'];
 export const isDeviceType = (t: unknown): t is DeviceType => t === 'duplex' || t === 'double' || t === 'data';
+
+// What each power device is. A starter list — the full list of devices is still
+// to come, and new ones only need adding here.
+export interface ReceptacleDef { v: string; label: string; short: string; }
+export const RECEPTACLES: ReceptacleDef[] = [
+  { v: '5-20R', label: 'NEMA 5-20R — 20 A', short: '5-20R' },
+  { v: '5-15R', label: 'NEMA 5-15R — 15 A', short: '5-15R' },
+  { v: 'gfci', label: 'GFCI — 20 A', short: 'GFCI' },
+  { v: 'usb', label: 'USB charging (A/C) — 20 A', short: 'USB' }
+];
+export const DEFAULT_RECEPTACLE = '5-20R';
+export const isReceptacle = (v: unknown): v is string => RECEPTACLES.some(r => r.v === v);
+export const receptacleDef = (v: string): ReceptacleDef | undefined => RECEPTACLES.find(r => r.v === v);
+// A data jack has no receptacle; a device sent before this choice existed has none on record.
+export const receptacleLabel = (v: string) => receptacleDef(v)?.label || 'Not specified';
+
+// What closes each end of the run: an end cap, or a corner that turns it.
+export type EndFit = 'cap' | 'internal' | 'external' | 'flat';
+export const END_FITS: { v: EndFit; label: string; short: string }[] = [
+  { v: 'cap', label: 'End cap', short: 'END CAP' },
+  { v: 'internal', label: 'Internal corner', short: 'INT. CORNER' },
+  { v: 'external', label: 'External corner', short: 'EXT. CORNER' },
+  { v: 'flat', label: 'Flat corner', short: 'FLAT CORNER' }
+];
+export const isEndFit = (v: unknown): v is EndFit => END_FITS.some(f => f.v === v);
+export const endFitLabel = (v: EndFit) => END_FITS.find(f => f.v === v)!.label;
 
 export interface DeviceColor { key: string; label: string; note?: string; hex: string; ink: string; }
 // Yale 26 27 26: faces are ivory in finished areas unless another color suits
@@ -167,12 +202,19 @@ export const WIRE_SIZES: WireSize[] = ['14', '12', '10', '8'];
 export const DEFAULT_WIRE_TYPE = WIRE_TYPES[0];
 export const DEFAULT_WIRE_SIZE: WireSize = '12';
 export const ROLES: { v: WireRole; label: string }[] = [
-  { v: 'hot', label: 'Hot' }, { v: 'neutral', label: 'Neutral' }, { v: 'ground', label: 'Ground' }
+  { v: 'hot', label: 'Hot' }, { v: 'neutral', label: 'Neutral' }, { v: 'ground', label: 'Ground' },
+  { v: 'isoground', label: 'Isolated ground' }
 ];
-export const isRole = (r: unknown): r is WireRole => r === 'hot' || r === 'neutral' || r === 'ground';
+export const isRole = (r: unknown): r is WireRole => ROLES.some(x => x.v === r);
+export const roleLabel = (r: WireRole) => ROLES.find(x => x.v === r)?.label || r;
+// The color a ground conductor normally is — picked for the foreman when the role is chosen.
+export const ROLE_COLOR: Partial<Record<WireRole, string>> = { ground: 'green', isoground: 'greenyellow' };
 export const isWireSize = (s: unknown): s is WireSize => WIRE_SIZES.includes(s as WireSize);
 
-export interface Conductor { role: WireRole; color: string; }
+// A conductor is the build's wire size unless it has its own — an oversized
+// neutral, say, or a different ground.
+export interface Conductor { role: WireRole; color: string; size?: WireSize; }
+export const conductorSize = (c: Conductor, w: { size: WireSize }): WireSize => (c.size && isWireSize(c.size) ? c.size : w.size);
 
 // Quick starts for the wire section; every one stays editable.
 export const WIRE_PRESETS: { id: string; label: string; conductors: Conductor[] }[] = [
@@ -180,6 +222,8 @@ export const WIRE_PRESETS: { id: string; label: string; conductors: Conductor[] 
     { role: 'hot', color: 'black' }, { role: 'neutral', color: 'white' }, { role: 'ground', color: 'green' }] },
   { id: '208-2', label: '120/208 V · 2 circuits — Black, Red, White, Green', conductors: [
     { role: 'hot', color: 'black' }, { role: 'hot', color: 'red' }, { role: 'neutral', color: 'white' }, { role: 'ground', color: 'green' }] },
+  { id: '208-1-ig', label: '120/208 V · 1 circuit, isolated ground — Black, White, Green, Green/yellow', conductors: [
+    { role: 'hot', color: 'black' }, { role: 'neutral', color: 'white' }, { role: 'ground', color: 'green' }, { role: 'isoground', color: 'greenyellow' }] },
   { id: '480-1', label: '277/480 V · 1 circuit — Brown, Gray, Green', conductors: [
     { role: 'hot', color: 'brown' }, { role: 'neutral', color: 'gray' }, { role: 'ground', color: 'green' }] },
   { id: '480-2', label: '277/480 V · 2 circuits — Brown, Orange, Gray, Green', conductors: [
@@ -270,12 +314,14 @@ export interface WiremoldBuild {
   label: string;               // 'Rm 204 north wall'
   qty: number;                 // identical copies of this build
   series: string;              // wiremold series; '' = not given (tickets sent before this field)
+  material: Material | '';     // steel or aluminum; '' = not given (tickets sent before this field)
   channels: 1 | 2;             // single, or double (two-channel) raceway
   lengthIn: number;            // overall run, inches
   devices: number;
   horizontal: boolean;         // device boxes turned to run along the raceway
   deviceTypes: DeviceType[];   // one per device
   places: Place[];             // one per device: top or bottom channel (always top on a single)
+  receptacles: string[];       // one per device: a RECEPTACLES key; '' for a data jack (or not given on older tickets)
   widthsIn: number[];          // one per device: how much of the run its box takes up
   measure: Measure;            // how the spacing was typed — the drawing dimensions it the same way
   gapsIn: number[];            // devices - 1 gaps, CENTER TO CENTER, inches
@@ -283,6 +329,8 @@ export interface WiremoldBuild {
   deviceColors: string[];      // one per device
   feed: FeedEnd;
   whipIn: number | null;       // whip at each fed end, inches; null = no whip, the wire is end capped
+  endLeft: EndFit;             // what closes each end of the run (older tickets: end caps)
+  endRight: EndFit;
   wire: WireSpec;
 }
 
@@ -368,11 +416,20 @@ export function fillBuild(raw: any): WiremoldBuild {
     const w = raw.widthsIn?.[i];
     return typeof w === 'number' && w > 0 ? w : defs[deviceTypes[i]];
   });
+  const fixed = seriesDef(series)?.material;
+  const material: Material | '' = fixed || (isMaterial(raw.material) ? raw.material : '');
+  const receptacles = Array.from({ length: devices }, (_, i) =>
+    deviceTypes[i] !== 'data' && isReceptacle(raw.receptacles?.[i]) ? raw.receptacles[i] as string : '');
+  const conductors: Conductor[] = (Array.isArray(raw.wire?.conductors) ? raw.wire.conductors : []).map((c: any) =>
+    (isWireSize(c?.size) ? { role: c.role, color: c.color, size: c.size } : { role: c?.role, color: c?.color }));
   return {
     ...raw,
-    series, horizontal, deviceTypes, widthsIn, channels, places,
+    series, material, horizontal, deviceTypes, widthsIn, channels, places, receptacles,
     measure: raw.measure === 'clear' ? 'clear' : 'center',   // older tickets were typed center to center
-    whipIn: raw.whipIn ?? null
+    whipIn: raw.whipIn ?? null,
+    endLeft: isEndFit(raw.endLeft) ? raw.endLeft : 'cap',
+    endRight: isEndFit(raw.endRight) ? raw.endRight : 'cap',
+    wire: { ...raw.wire, conductors }
   };
 }
 
@@ -446,6 +503,10 @@ export function checkBuild(raw: any): BuildCheck {
   // Raceway and device boxes. Every one of these may be missing on a ticket
   // sent by an older copy of the form; each has the meaning it had then.
   const series = String(raw?.series ?? '').trim().slice(0, 40);
+  const fixedMaterial = seriesDef(series)?.material;
+  if (raw?.material !== undefined && !isMaterial(raw.material)) return bad('raceway must be steel or aluminum');
+  if (fixedMaterial && raw?.material !== undefined && raw.material !== fixedMaterial) return bad(`the ${seriesLabel(series)} comes in ${materialLabel(fixedMaterial).toLowerCase()} only`);
+  const material: Material | '' = fixedMaterial || (isMaterial(raw?.material) ? raw.material : '');
   if (raw?.channels !== undefined && raw.channels !== 1 && raw.channels !== 2) return bad('raceway must be single or double');
   const channels: 1 | 2 = raw?.channels === 2 ? 2 : 1;
   if (raw?.horizontal !== undefined && typeof raw.horizontal !== 'boolean') return bad('box direction must be yes or no');
@@ -463,6 +524,17 @@ export function checkBuild(raw: any): BuildCheck {
     if (!Array.isArray(raw.places) || raw.places.length !== devices || !raw.places.every(isPlace)) return bad('every device must be in the top or bottom channel');
     if (channels === 2) places = raw.places;
     else if (raw.places.includes('bottom')) return bad('only a double raceway has a bottom channel');
+  }
+  // What each power device is. A data jack has none.
+  let receptacles: string[] = Array(devices).fill('');
+  if (raw?.receptacles !== undefined) {
+    if (!Array.isArray(raw.receptacles) || raw.receptacles.length !== devices) return bad('every device needs a receptacle choice');
+    for (let i = 0; i < devices; i++) {
+      const r = raw.receptacles[i];
+      if (deviceTypes[i] === 'data') { if (r !== '' && r !== null) return bad(`device ${i + 1} is a data jack — it has no receptacle`); }
+      else if (!isReceptacle(r)) return bad(`device ${i + 1}: choose a receptacle`);
+    }
+    receptacles = raw.receptacles.map((r: unknown) => (isReceptacle(r) ? r : ''));
   }
   const defs = boxDefaults(series, horizontal);
   let widthsIn: number[] = deviceTypes.map(t => defs[t]);
@@ -489,6 +561,12 @@ export function checkBuild(raw: any): BuildCheck {
   if (colorsRaw.length !== devices || !colorsRaw.every(isDeviceColor)) return bad('every device needs a color');
 
   if (raw?.feed !== 'left' && raw?.feed !== 'right' && raw?.feed !== 'both') return bad('choose a feed end');
+  // what closes each end — missing means an end cap (what older tickets meant)
+  for (const k of ['endLeft', 'endRight']) {
+    if (raw?.[k] !== undefined && !isEndFit(raw[k])) return bad(`the ${k === 'endLeft' ? 'left' : 'right'} end must be an end cap or a corner`);
+  }
+  const endLeft: EndFit = isEndFit(raw?.endLeft) ? raw.endLeft : 'cap';
+  const endRight: EndFit = isEndFit(raw?.endRight) ? raw.endRight : 'cap';
 
   // A missing whip is fine — that is an end cap (and what tickets sent before this field existed mean).
   let whipIn: number | null = null;
@@ -507,15 +585,17 @@ export function checkBuild(raw: any): BuildCheck {
   const conductors: Conductor[] = [];
   for (const c of cs as any[]) {
     if (!isRole(c?.role) || !isWireColor(c?.color)) return bad('every conductor needs a role and a color');
-    conductors.push({ role: c.role, color: c.color });
+    if (c?.size !== undefined && c.size !== null && c.size !== '' && !isWireSize(c.size)) return bad('a conductor has a wire size that is not on the list');
+    // a size the same as the build's is just the build's size
+    conductors.push(isWireSize(c?.size) && c.size !== w.size ? { role: c.role, color: c.color, size: c.size } : { role: c.role, color: c.color });
   }
 
   return {
     ok: true,
     build: {
-      label, qty, series, channels, lengthIn, devices, horizontal, deviceTypes, places, widthsIn, measure,
+      label, qty, series, material, channels, lengthIn, devices, horizontal, deviceTypes, places, receptacles, widthsIn, measure,
       gapsIn, startIn, deviceColors: colorsRaw as string[],
-      feed: raw.feed, whipIn, wire: { type, size: w.size, conductors }
+      feed: raw.feed, whipIn, endLeft, endRight, wire: { type, size: w.size, conductors }
     }
   };
 }
@@ -525,6 +605,7 @@ export interface BuildDraft {
   label: string;
   qty: string;
   series: string;          // '' until one is chosen
+  material: Material;      // steel or aluminum (a series that comes in one material sets it)
   channels: 1 | 2;         // single or double raceway
   length: string;          // "12'" — a bare number means feet
   devices: string;
@@ -532,6 +613,8 @@ export interface BuildDraft {
   types: string[];         // …unless this has an entry for that device
   place: Place;            // on a double: the channel every device sits in…
   places: string[];        // …unless this has an entry for that device
+  receptacle: string;      // receptacle on every power device…
+  recepts: string[];       // …unless this has an entry for that device
   horizontal: boolean;     // boxes turned to run along the raceway
   boxDuplex: string;       // how much of the run a duplex box takes; blank = the standard size
   boxDouble: string;       // same, for a double duplex
@@ -542,6 +625,8 @@ export interface BuildDraft {
   start: string;           // blank = centered; a bare number means inches
   feed: FeedEnd;
   whip: string;            // whip length at the fed end(s); blank = end capped; a bare number means feet
+  endLeft: EndFit;         // what closes each end of the run
+  endRight: EndFit;
   deviceColor: string;     // color for every device…
   colors: string[];        // …unless this has an entry for that device
   each: boolean;           // the "each device" panel is open
@@ -551,9 +636,10 @@ export interface BuildDraft {
 }
 
 export const emptyBuildDraft = (): BuildDraft => ({
-  label: '', qty: '1', series: '', channels: 1, length: '', devices: '',
-  deviceType: 'duplex', types: [], place: 'top', places: [], horizontal: false, boxDuplex: '', boxDouble: '',
-  measure: 'clear', spacing: '', gaps: [], eachGap: false, start: '', feed: 'left', whip: '',
+  label: '', qty: '1', series: '', material: 'steel', channels: 1, length: '', devices: '',
+  deviceType: 'duplex', types: [], place: 'top', places: [], receptacle: DEFAULT_RECEPTACLE, recepts: [],
+  horizontal: false, boxDuplex: '', boxDouble: '',
+  measure: 'clear', spacing: '', gaps: [], eachGap: false, start: '', feed: 'left', whip: '', endLeft: 'cap', endRight: 'cap',
   deviceColor: DEFAULT_DEVICE_COLOR, colors: [], each: true,   // the list of devices starts open — that is where one device is made different
   wireType: DEFAULT_WIRE_TYPE, wireSize: DEFAULT_WIRE_SIZE,
   conductors: WIRE_PRESETS[0].conductors.map(c => ({ ...c }))
@@ -584,6 +670,9 @@ export function resolveDraft(d: BuildDraft): DraftResult {
   const series = typeof d.series === 'string' ? d.series : '';
   const horizontal = d.horizontal === true;
   const channels: 1 | 2 = d.channels === 2 ? 2 : 1;
+  const material: Material = seriesDef(series)?.material || (isMaterial(d.material) ? d.material : 'steel');
+  const endLeft: EndFit = isEndFit(d.endLeft) ? d.endLeft : 'cap';
+  const endRight: EndFit = isEndFit(d.endRight) ? d.endRight : 'cap';
 
   // quantity
   let qty = NaN;
@@ -626,6 +715,14 @@ export function resolveDraft(d: BuildDraft): DraftResult {
     const own = d.types || [];
     deviceTypes = Array.from({ length: devices }, (_, i) => (isDeviceType(own[i]) ? own[i] as DeviceType : all));
     widthsIn = deviceTypes.map(t => size[t]);
+  }
+
+  // the receptacle on each power device (a data jack has none)
+  let receptacles: string[] = [];
+  if (Number.isFinite(devices)) {
+    const all = isReceptacle(d.receptacle) ? d.receptacle : DEFAULT_RECEPTACLE;
+    const own = d.recepts || [];
+    receptacles = deviceTypes.map((t, i) => (t === 'data' ? '' : isReceptacle(own[i]) ? own[i] : all));
   }
 
   // on a double, the channel each device sits in (a single has only the top)
@@ -739,8 +836,8 @@ export function resolveDraft(d: BuildDraft): DraftResult {
     const colors = Array.from({ length: devices }, (_, i) =>
       isDeviceColor(d.colors[i]) ? d.colors[i] : isDeviceColor(d.deviceColor) ? d.deviceColor : DEFAULT_DEVICE_COLOR);
     const chk = checkBuild({
-      label: d.label, qty, series, channels, lengthIn, devices, horizontal, deviceTypes, places, widthsIn, measure,
-      gapsIn: gaps, startIn, deviceColors: colors, feed: d.feed, whipIn,
+      label: d.label, qty, series, material, channels, lengthIn, devices, horizontal, deviceTypes, places, receptacles, widthsIn, measure,
+      gapsIn: gaps, startIn, deviceColors: colors, feed: d.feed, whipIn, endLeft, endRight,
       wire: { type: d.wireType, size: d.wireSize, conductors: d.conductors }
     });
     if (chk.ok) build = chk.build; else errors.wire = chk.error;
@@ -828,23 +925,39 @@ export function wiremoldGeometry(raw: WiremoldBuild): Geometry {
 
 // ── wire to cut ──
 export interface CutLine { type: string; size: WireSize; color: WireColor; pieces: number; inches: number; }
-export interface TicketTotals { builds: number; runs: number; devices: number; wireInches: number; lines: CutLine[]; }
+export interface CountLine { v: string; label: string; count: number; }
+export interface TicketTotals {
+  builds: number; runs: number; devices: number; wireInches: number; lines: CutLine[];
+  receptacles: CountLine[];   // receptacles to pull, by kind — a double duplex is two
+  dataJacks: number;
+  fittings: CountLine[];      // end caps and corners, by kind
+}
 
 // Every conductor is cut to conductorLength() — run + a foot per device + any
 // whip — once for each run in the quantity.
 export function ticketTotals(builds: WiremoldBuild[]): TicketTotals {
   const acc = new Map<string, CutLine>();
-  let runs = 0, devices = 0, wireInches = 0;
-  for (const b of builds) {
+  const rec = new Map<string, number>();
+  const fit = new Map<EndFit, number>();
+  let runs = 0, devices = 0, wireInches = 0, dataJacks = 0;
+  for (const raw of builds) {
+    const b = fillBuild(raw);
     runs += b.qty;
     devices += b.devices * b.qty;
+    b.deviceTypes.forEach((t, i) => {
+      if (t === 'data') { dataJacks += b.qty; return; }
+      const k = b.receptacles[i] || '';
+      rec.set(k, (rec.get(k) || 0) + (t === 'double' ? 2 : 1) * b.qty);
+    });
+    for (const e of [b.endLeft, b.endRight]) fit.set(e, (fit.get(e) || 0) + b.qty);
     const wl = conductorLength(b);
     const each = wl.totalIn;               // every set of this color, for one run
     const sets = wl.sets.length;           // one piece per channel that carries wire
     if (!sets) continue;                   // all data jacks: nothing to cut for this build
     for (const c of b.wire.conductors) {
-      const key = `${b.wire.type}|${b.wire.size}|${c.color}`;
-      const line = acc.get(key) || { type: b.wire.type, size: b.wire.size, color: wireColor(c.color), pieces: 0, inches: 0 };
+      const size = conductorSize(c, b.wire);
+      const key = `${b.wire.type}|${size}|${c.color}`;
+      const line = acc.get(key) || { type: b.wire.type, size, color: wireColor(c.color), pieces: 0, inches: 0 };
       line.pieces += b.qty * sets;
       line.inches += each * b.qty;
       acc.set(key, line);
@@ -856,7 +969,12 @@ export function ticketTotals(builds: WiremoldBuild[]): TicketTotals {
     WIRE_SIZES.indexOf(a.size) - WIRE_SIZES.indexOf(b.size)
     || a.type.localeCompare(b.type)
     || colorOrder(a.color.key) - colorOrder(b.color.key));
-  return { builds: builds.length, runs, devices, wireInches, lines };
+  const receptacles: CountLine[] = [
+    ...RECEPTACLES.filter(r => rec.has(r.v)).map(r => ({ v: r.v, label: r.label, count: rec.get(r.v)! })),
+    ...(rec.has('') ? [{ v: '', label: 'Receptacle not specified', count: rec.get('')! }] : [])
+  ];
+  const fittings: CountLine[] = END_FITS.filter(f => fit.has(f.v)).map(f => ({ v: f.v, label: f.label, count: fit.get(f.v)! }));
+  return { builds: builds.length, runs, devices, wireInches, lines, receptacles, dataJacks, fittings };
 }
 
 export const fmtFeetDecimal = (inches: number) => {

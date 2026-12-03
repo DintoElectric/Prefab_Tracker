@@ -1,0 +1,8 @@
+/* who sent a ticket, with a link to email them */
+.submitter { display: inline; }
+.submitter-mail { margin-left: 6px; color: var(--color-accent-700); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.submitter-mail:hover { color: var(--color-accent); }
+.submitter.stacked { display: inline-flex; flex-direction: column; gap: 2px; }
+.submitter.stacked .submitter-mail { margin-left: 0; font-size: 11.5px; }
+.submitter.compact .submitter-mail { font-size: inherit; }
+@media print { .submitter-mail { color: inherit; text-decoration: none; } }

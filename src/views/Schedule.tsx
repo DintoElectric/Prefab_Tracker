@@ -3,6 +3,7 @@ import { mondayOf, iso, weekLabel } from '../data/model';
 import { kindLabel, nextStatus, type QueueItem } from '../data/queue';
 import { StatusTag } from '../lib/ui';
 import '../styles/queue.css';
+import { usePeople, Submitter } from '../lib/people';
 
 // Every kind of ticket is dragged onto a build week the same way.
 export function Schedule({ items, onSchedule, onAdvance, onOpen }: {
@@ -12,6 +13,7 @@ export function Schedule({ items, onSchedule, onAdvance, onOpen }: {
   onOpen: (item: QueueItem) => void;
 }) {
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const people = usePeople();
   const mon = mondayOf(new Date());
   const weeks = [0, 1, 2, 3].map(k => {
     const d = new Date(mon); d.setDate(d.getDate() + k * 7);
@@ -32,7 +34,7 @@ export function Schedule({ items, onSchedule, onAdvance, onOpen }: {
         <StatusTag s={r.status} />
       </div>
       <div className="job">{r.job}</div>
-      <div className="meta">{r.size} · {r.by.replace(/ — .*$/, '')}</div>
+      <div className="meta">{r.size} · <Submitter people={people} name={r.by} username={r.byUser} subject={`${r.id} — ${r.job}`} compact /></div>
       <div className="acts">
         <button className="btn btn-secondary btn-xs" onClick={() => onOpen(r)}>{r.kind === 'request' ? 'Ticket' : 'Open'}</button>
         {r.status !== 'Closed' && (

@@ -3,6 +3,7 @@ import {
   MFGS, CLASS_LABEL, type PrefabRequest, type MaterialRow
 } from '../data/model';
 import { Thumb, CodeStrip } from '../lib/ui';
+import { usePeople, Submitter } from '../lib/people';
 
 export function Ticket({ req, tplFor, onBack, onSetMfg }: {
   req: PrefabRequest;
@@ -10,6 +11,7 @@ export function Ticket({ req, tplFor, onBack, onSetMfg }: {
   onBack: () => void;
   onSetMfg: (lineIdx: number, rowIdx: number, mfg: string) => void;
 }) {
+  const people = usePeople();   // the build ticket is only opened by prefab and admin
   const pull = pullList(req, tplFor);
 
   return (
@@ -34,7 +36,10 @@ export function Ticket({ req, tplFor, onBack, onSetMfg }: {
 
         <div className="tk-meta">
           <div><div className="tk-cap">Job name</div><div className="tk-val">{req.job}</div></div>
-          <div><div className="tk-cap">Requested by</div><div className="tk-val">{req.by}</div></div>
+          <div>
+            <div className="tk-cap">Requested by</div>
+            <div className="tk-val"><Submitter people={people} name={req.by} username={(req as any).byUser} subject={`${req.id} — ${req.job}`} stacked /></div>
+          </div>
           <div><div className="tk-cap">Date needed</div><div className="tk-val">{fmtDate(req.needBy)}</div></div>
           <div><div className="tk-cap">Priority</div><div className="tk-val">{req.priority}</div></div>
           <div><div className="tk-cap">Spec basis</div><div className="tk-val">{req.profileName || 'Shop standard'}</div></div>

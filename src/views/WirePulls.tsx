@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, type SessionUser } from '../data/model';
 import { StatusTag, PrioTag } from '../lib/ui';
+import { usePeople, Submitter } from '../lib/people';
 import { api } from '../lib/api';
 import {
   SYSTEMS, DEFAULT_SYSTEM, MAX_CIRCUIT, MAX_FILES, MAX_FILE_BYTES, FILE_ACCEPT, WP_STATUSES, WIRE_COLORS,
@@ -654,6 +655,7 @@ function SheetCard({ sheet, canWork, canAttach, isAdmin, startOpen, flash, onAdv
   onAdvance: (id: string) => void; onDelete: (id: string) => void; onPrint: (id: string) => void;
   onChanged: (s: WirePullSheet) => void;
 }) {
+  const people = usePeople(canWork);   // prefab and admin get the submitter's email; foremen don't need it
   const [open, setOpen] = useState(startOpen);
   const [confirmDel, setConfirmDel] = useState(false);
   const report = useMemo(() => buildReport(sheet.boxes, sheet.system, sheet), [sheet]);
@@ -667,7 +669,10 @@ function SheetCard({ sheet, canWork, canAttach, isAdmin, startOpen, flash, onAdv
         <span className="req-job">{sheet.job}</span>
         <StatusTag s={sheet.status} />
         <PrioTag p={sheet.priority} />
-        <span className="req-right">Needed {fmtDate(sheet.needBy)} · {sheet.by.replace(/ — .*$/, '')}</span>
+        <span className="req-right">
+          Needed {fmtDate(sheet.needBy)} ·{' '}
+          <Submitter people={people} name={sheet.by} username={sheet.byUser} subject={`${sheet.id} — ${sheet.job}`} />
+        </span>
       </div>
       <div className="wp-sheet-meta">
         {sheet.floor && <div><div className="k">Floor</div><div className="v">{sheet.floor}</div></div>}

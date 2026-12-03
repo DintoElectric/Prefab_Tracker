@@ -20,6 +20,7 @@ export interface QueueItem {
   id: string;                 // 'PR-1050', 'WP-1003', 'WM-1012', 'BD-1001'
   job: string;
   by: string;
+  byUser?: string;            // username of whoever sent it (absent on older tickets)
   needBy: string;
   priority: 'Standard' | 'Hot';
   status: Status;
@@ -39,7 +40,7 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 function fromRequest(r: PrefabRequest): QueueItem {
   const n = pieces(r);
   return {
-    kind: 'request', id: r.id, job: r.job, by: r.by, needBy: r.needBy, priority: r.priority,
+    kind: 'request', id: r.id, job: r.job, by: r.by, byUser: (r as any).byUser, needBy: r.needBy, priority: r.priority,
     status: asStatus(r.status), week: r.week || null, createdAt: (r as any).createdAt || '',
     spec: r.profileName || undefined,
     summary: clip(r.lines.map(l => `${l.qty}× ${itemOf(l.assemblyId)?.title || l.assemblyId}`).join(' · ')),
@@ -58,7 +59,7 @@ function fromWirePull(s: WirePullSheet): QueueItem {
   const where = [`Panel ${s.panel}`, s.floor ? `Floor ${s.floor}` : '', plural(s.boxes.length, 'box', 'boxes'), wire && wire !== wireSpecLabel(null) ? wire : '']
     .filter(Boolean).join(' · ');
   return {
-    kind: 'wirepull', id: s.id, job: s.job, by: s.by, needBy: s.needBy, priority: s.priority,
+    kind: 'wirepull', id: s.id, job: s.job, by: s.by, byUser: s.byUser, needBy: s.needBy, priority: s.priority,
     status: asStatus(s.status), week: s.week || null, createdAt: s.createdAt || '',
     summary: clip(where), size, pcs: 0
   };
@@ -74,7 +75,7 @@ function fromWiremold(t: WiremoldTicket): QueueItem {
     summary = builds.map(b => `${b.qty > 1 ? `${b.qty}× ` : ''}${b.label || 'Build'}`).join(' · ');
   } catch { /* an odd older ticket still lists, just without totals */ }
   return {
-    kind: 'wiremold', id: t.id, job: t.job, by: t.by, needBy: t.needBy, priority: t.priority,
+    kind: 'wiremold', id: t.id, job: t.job, by: t.by, byUser: t.byUser, needBy: t.needBy, priority: t.priority,
     status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '',
     summary: clip(summary), size, pcs: 0
   };
@@ -83,7 +84,7 @@ function fromWiremold(t: WiremoldTicket): QueueItem {
 function fromBends(t: BendTicket): QueueItem {
   const n = pieceCount(t.items);
   return {
-    kind: 'bend', id: t.id, job: t.job, by: t.by, needBy: t.needBy, priority: t.priority,
+    kind: 'bend', id: t.id, job: t.job, by: t.by, byUser: t.byUser, needBy: t.needBy, priority: t.priority,
     status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '',
     summary: clip(t.items.map(b => `${b.qty}× ${b.label ? b.label + ' — ' : ''}${itemSummary(b)}`).join(' · ')),
     size: plural(n, 'bend'), pcs: 0
