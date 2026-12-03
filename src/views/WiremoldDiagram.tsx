@@ -13,7 +13,7 @@ import {
 // extra rows (up to 20 ft each).
 
 const W = 940;            // drawing width
-const PADX = 72;          // room beside the run for the feed arrow and its whip / end-cap label
+const PADX = 72;          // room beside the run for the feed arrow and the labels of the whip and the end fitting
 const ROW_H = 160;
 const TOP = 12;
 const BAR_CY = 94;        // centerline of the raceway, within a row
@@ -176,13 +176,13 @@ export function WiremoldDiagram({ build: raw }: { build: WiremoldBuild }) {
             {!isFirst && <path d={`M ${xl - 3},${y(barTop - 5)} L ${xl + 3},${y(barTop + barH + 5)}`} style={{ stroke: muted }} strokeWidth={2} />}
             {!isLast && <path d={`M ${xr - 3},${y(barTop - 5)} L ${xr + 3},${y(barTop + barH + 5)}`} style={{ stroke: muted }} strokeWidth={2} />}
 
-            {/* what closes each end of the run: an end cap, or a corner */}
+            {/* what closes each end of the run: an end cap, an entrance end fitting, or a corner */}
             {isFirst && <EndFitting kind={build.endLeft} side="left" x={xl} top={y(barTop)} h={barH} labelY={y(BAR_CY + 54)} />}
             {isLast && <EndFitting kind={build.endRight} side="right" x={xr} top={y(barTop)} h={barH} labelY={y(BAR_CY + 54)} />}
 
-            {/* feed: a whip, or the wire end capped */}
-            {wired && isFirst && feedLeft && <FeedArrow x={xl} cy={y(feedCy)} capTop={y(barTop - 5)} capH={barH + 10} dir="right" whipIn={build.whipIn} />}
-            {wired && isLast && feedRight && <FeedArrow x={xr} cy={y(feedCy)} capTop={y(barTop - 5)} capH={barH + 10} dir="left" whipIn={build.whipIn} />}
+            {/* feed: a whip, or none (the wires capped off) */}
+            {wired && isFirst && feedLeft && <FeedArrow x={xl} cy={y(feedCy)} dir="right" whipIn={build.whipIn} />}
+            {wired && isLast && feedRight && <FeedArrow x={xr} cy={y(feedCy)} dir="left" whipIn={build.whipIn} />}
 
             {/* dimensions: one line per piece, its text printed once */}
             {segs.map(({ s, i }) => {
@@ -244,7 +244,8 @@ export function WiremoldDiagram({ build: raw }: { build: WiremoldBuild }) {
 
 // The fitting that closes one end of the run, drawn over the last few inches of
 // the raceway and named underneath, outside the run. An end cap is a solid
-// block; an internal or external corner turns the run into or out of the wall
+// block; an entrance end fitting (where the feed comes in) is an open block
+// with a knockout; an internal or external corner turns the run into or out of the wall
 // (shown as a mitred block, the diagonal leaning the way it turns); a flat
 // corner turns the run along the wall, so a short stub rises from the end.
 function EndFitting({ kind, side, x, top, h, labelY }: {
@@ -258,6 +259,12 @@ function EndFitting({ kind, side, x, top, h, labelY }: {
   return (
     <g className="wm-endfit" data-kind={kind} data-side={side}>
       {kind === 'cap' && <rect x={x1} y={top - 3} width={wv} height={h + 6} rx={1.5} fill="#5d5955" />}
+      {kind === 'entrance' && (
+        <>
+          <rect x={x1} y={top - 3} width={wv} height={h + 6} rx={1.5} fill="#d9d3c8" stroke="#5d5955" strokeWidth={1.4} />
+          <circle cx={(x1 + x2) / 2} cy={top + h / 2} r={2.6} fill="#fff" stroke="#5d5955" strokeWidth={1.2} />
+        </>
+      )}
       {(kind === 'internal' || kind === 'external') && (
         <>
           <rect x={x1} y={top - 3} width={wv} height={h + 6} fill="#d9d3c8" stroke="#5d5955" strokeWidth={1.4} />
@@ -276,10 +283,10 @@ function EndFitting({ kind, side, x, top, h, labelY }: {
 // The fed end of the run. `dir` is the way the feed points: "right" sits left of
 // the run (feeding the left end), "left" sits right of it.
 //   • with a whip: a wavy lead into the run, labeled with the whip's length
-//   • without one: a straight arrow into an end cap — the wire stops there, capped
+//   • without one: a straight arrow into the end — no whip, the wires capped off there
 // The whip is not to scale (it hangs off the end of the run).
-function FeedArrow({ x, cy, capTop, capH, dir, whipIn }: {
-  x: number; cy: number; capTop: number; capH: number; dir: 'left' | 'right'; whipIn: number | null;
+function FeedArrow({ x, cy, dir, whipIn }: {
+  x: number; cy: number; dir: 'left' | 'right'; whipIn: number | null;
 }) {
   const side = dir === 'right' ? -1 : 1;          // which side of the run it sits on
   const tail = x + side * 64;
@@ -295,14 +302,13 @@ function FeedArrow({ x, cy, capTop, capH, dir, whipIn }: {
         ? <path d={wavy} fill="none" style={{ stroke: accent }} strokeWidth={3} strokeLinecap="round" />
         : <line x1={tail} y1={cy} x2={base} y2={cy} style={{ stroke: accent }} strokeWidth={3.5} />}
       <polygon points={`${tip},${cy} ${base},${cy - 7} ${base},${cy + 7}`} style={{ fill: accent }} />
-      {!whipIn && <rect className="wm-endcap" x={x - 3} y={capTop} width={6} height={capH} rx={1.5} fill="#201e1d" />}
       <text x={mid} y={cy - 14} textAnchor="middle" style={{ fill: accent }} fontSize={11} fontWeight={800} letterSpacing={1}>FEED</text>
       <text x={mid} y={cy + 24} textAnchor="middle" style={{ fill: ink }} fontSize={10.5} fontWeight={800}>
-        {whipIn ? formatLength(whipIn) : 'END'}
+        {whipIn ? formatLength(whipIn) : 'NO WHIP'}
       </text>
-      <text x={mid} y={cy + 36} textAnchor="middle" style={{ fill: muted }} fontSize={10} fontWeight={700} letterSpacing={0.6}>
-        {whipIn ? 'WHIP' : 'CAPPED'}
-      </text>
+      {whipIn && (
+        <text x={mid} y={cy + 36} textAnchor="middle" style={{ fill: muted }} fontSize={10} fontWeight={700} letterSpacing={0.6}>WHIP</text>
+      )}
     </g>
   );
 }
@@ -408,7 +414,7 @@ export function WiremoldFigure({ build: raw }: { build: WiremoldBuild }) {
               <span className="wm-key">
                 {build.whipIn
                   ? `${formatLength(build.whipIn)} whip${build.feed === 'both' ? ' at each end' : ''}`
-                  : 'no whip — wire end capped'}
+                  : 'no whip — wires capped off'}
               </span>
             </>
           ) : <span className="wm-key">Not fed — data jacks only</span>}

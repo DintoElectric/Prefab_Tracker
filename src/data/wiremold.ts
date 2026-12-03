@@ -11,7 +11,7 @@
 //     box takes up
 //   • how many devices, and the spacing between them (feet/inches)
 //   • the color of each device
-//   • which end it is fed from, and the whip there (none = the wire is end capped)
+//   • which end it is fed from, and the whip there (none = no whip, the wires capped off)
 //   • the wire: type, size, and the color of every conductor
 //
 // Wire is cut longer than the run: every device adds a foot to each conductor,
@@ -36,8 +36,8 @@
 // no DOM, no React, no Node-only APIs.
 
 export type FeedEnd = 'left' | 'right' | 'both';
-export type WireRole = 'hot' | 'neutral' | 'ground' | 'isoground';
-export type WireSize = '14' | '12' | '10' | '8';
+export type WireRole = 'hot' | 'neutral' | 'ground' | 'isoground' | 'superground';
+export type WireSize = '14' | '12' | '10' | '8' | '6' | '4';
 export type WmStatus = 'Submitted' | 'Scheduled' | 'In Build' | 'Ready' | 'Closed';
 
 // The same steps catalog requests go through, so every ticket is queued and scheduled alike.
@@ -151,16 +151,28 @@ export const receptacleDef = (v: string): ReceptacleDef | undefined => RECEPTACL
 // A data jack has no receptacle; a device sent before this choice existed has none on record.
 export const receptacleLabel = (v: string) => receptacleDef(v)?.label || 'Not specified';
 
-// What closes each end of the run: an end cap, or a corner that turns it.
-export type EndFit = 'cap' | 'internal' | 'external' | 'flat';
+// What closes each end of the run. The feed comes in through an entrance end
+// fitting (or a corner from the next run), so an end cap only goes on an end
+// that isn't fed — and an entrance end fitting only on one that is.
+export type EndFit = 'cap' | 'entrance' | 'internal' | 'external' | 'flat';
+export type Side = 'left' | 'right';
 export const END_FITS: { v: EndFit; label: string; short: string }[] = [
   { v: 'cap', label: 'End cap', short: 'END CAP' },
+  { v: 'entrance', label: 'Entrance end fitting', short: 'ENTRANCE' },
   { v: 'internal', label: 'Internal corner', short: 'INT. CORNER' },
   { v: 'external', label: 'External corner', short: 'EXT. CORNER' },
   { v: 'flat', label: 'Flat corner', short: 'FLAT CORNER' }
 ];
 export const isEndFit = (v: unknown): v is EndFit => END_FITS.some(f => f.v === v);
 export const endFitLabel = (v: EndFit) => END_FITS.find(f => f.v === v)!.label;
+export const isFedEnd = (feed: unknown, side: Side) => feed === 'both' || feed === side;
+const fitsEnd = (f: EndFit, fed: boolean) => (fed ? f !== 'cap' : f !== 'entrance');
+// The choices for one end: a fed end can't take an end cap, an end that isn't fed can't take an entrance fitting.
+export const endFitsFor = (fed: boolean) => END_FITS.filter(f => fitsEnd(f.v, fed));
+// The fitting an end gets: what was chosen if it suits the end, otherwise the
+// usual one — an entrance end fitting where it is fed, an end cap where it isn't.
+export const fitEnd = (fit: unknown, fed: boolean): EndFit =>
+  (isEndFit(fit) && fitsEnd(fit, fed) ? fit : fed ? 'entrance' : 'cap');
 
 export interface DeviceColor { key: string; label: string; note?: string; hex: string; ink: string; }
 // Yale 26 27 26: faces are ivory in finished areas unless another color suits
@@ -198,23 +210,35 @@ export const wireColor = (key: string): WireColor => WIRE_COLORS.find(c => c.key
 export const isWireColor = (k: unknown): k is string => WIRE_COLORS.some(c => c.key === k);
 
 export const WIRE_TYPES = ['THHN/THWN-2', 'XHHW-2', 'Other — see notes'];
-export const WIRE_SIZES: WireSize[] = ['14', '12', '10', '8'];
+export const WIRE_SIZES: WireSize[] = ['14', '12', '10', '8'];      // the build's wire size
+// One conductor can be bigger than that — a supersize ground on #10 wire is #6.
+export const CONDUCTOR_SIZES: WireSize[] = ['14', '12', '10', '8', '6', '4'];
+// Copper area of each size in circular mils (NEC Chapter 9, Table 8).
+export const CMIL: Record<WireSize, number> = { '14': 4110, '12': 6530, '10': 10380, '8': 16510, '6': 26240, '4': 41740 };
+// A supersize ground has twice the copper of the build's wire, rounded up to
+// the next standard size (never down — there is no #9, so #12 wire gets #8):
+// #14 → #10, #12 → #8, #10 → #6, #8 → #4.
+export const superSize = (s: WireSize): WireSize =>
+  CONDUCTOR_SIZES.find(z => CMIL[z] >= 2 * (CMIL[s] || CMIL['12'])) || CONDUCTOR_SIZES[CONDUCTOR_SIZES.length - 1];
 export const DEFAULT_WIRE_TYPE = WIRE_TYPES[0];
 export const DEFAULT_WIRE_SIZE: WireSize = '12';
 export const ROLES: { v: WireRole; label: string }[] = [
   { v: 'hot', label: 'Hot' }, { v: 'neutral', label: 'Neutral' }, { v: 'ground', label: 'Ground' },
-  { v: 'isoground', label: 'Isolated ground' }
+  { v: 'isoground', label: 'Isolated ground' }, { v: 'superground', label: 'Supersize ground' }
 ];
 export const isRole = (r: unknown): r is WireRole => ROLES.some(x => x.v === r);
 export const roleLabel = (r: WireRole) => ROLES.find(x => x.v === r)?.label || r;
 // The color a ground conductor normally is — picked for the foreman when the role is chosen.
-export const ROLE_COLOR: Partial<Record<WireRole, string>> = { ground: 'green', isoground: 'greenyellow' };
+export const ROLE_COLOR: Partial<Record<WireRole, string>> = { ground: 'green', isoground: 'greenyellow', superground: 'green' };
 export const isWireSize = (s: unknown): s is WireSize => WIRE_SIZES.includes(s as WireSize);
+export const isConductorSize = (s: unknown): s is WireSize => CONDUCTOR_SIZES.includes(s as WireSize);
 
-// A conductor is the build's wire size unless it has its own — an oversized
-// neutral, say, or a different ground.
+// A conductor is the build's wire size — twice the copper for a supersize
+// ground — unless it has its own: an oversized neutral, say, or a different ground.
 export interface Conductor { role: WireRole; color: string; size?: WireSize; }
-export const conductorSize = (c: Conductor, w: { size: WireSize }): WireSize => (c.size && isWireSize(c.size) ? c.size : w.size);
+export const defaultSize = (role: WireRole, s: WireSize): WireSize => (role === 'superground' ? superSize(s) : s);
+export const conductorSize = (c: Conductor, w: { size: WireSize }): WireSize =>
+  (c.size && isConductorSize(c.size) ? c.size : defaultSize(c.role, w.size));
 
 // Quick starts for the wire section; every one stays editable.
 export const WIRE_PRESETS: { id: string; label: string; conductors: Conductor[] }[] = [
@@ -328,8 +352,8 @@ export interface WiremoldBuild {
   startIn: number | null;      // center of the first device from the LEFT end; null = centered
   deviceColors: string[];      // one per device
   feed: FeedEnd;
-  whipIn: number | null;       // whip at each fed end, inches; null = no whip, the wire is end capped
-  endLeft: EndFit;             // what closes each end of the run (older tickets: end caps)
+  whipIn: number | null;       // whip at each fed end, inches; null = no whip, the wires are capped off
+  endLeft: EndFit;             // what closes each end of the run (never an end cap where it is fed)
   endRight: EndFit;
   wire: WireSpec;
 }
@@ -363,7 +387,7 @@ export interface WireLength {
   runIn: number;       // the run itself (once for each set)
   devicesIn: number;   // a foot for every power device
   whipIn: number;      // the whip(s) — both ends fed means two, and each set has its own
-  whips: number;       // how many whips (0 when end capped)
+  whips: number;       // how many whips (0 when there is none)
   totalIn: number;     // every set added together: what one conductor color needs for one run of the build
   sets: WireSet[];     // one per channel that carries wire (none when the build is all data jacks)
 }
@@ -421,14 +445,15 @@ export function fillBuild(raw: any): WiremoldBuild {
   const receptacles = Array.from({ length: devices }, (_, i) =>
     deviceTypes[i] !== 'data' && isReceptacle(raw.receptacles?.[i]) ? raw.receptacles[i] as string : '');
   const conductors: Conductor[] = (Array.isArray(raw.wire?.conductors) ? raw.wire.conductors : []).map((c: any) =>
-    (isWireSize(c?.size) ? { role: c.role, color: c.color, size: c.size } : { role: c?.role, color: c?.color }));
+    (isConductorSize(c?.size) ? { role: c.role, color: c.color, size: c.size } : { role: c?.role, color: c?.color }));
   return {
     ...raw,
     series, material, horizontal, deviceTypes, widthsIn, channels, places, receptacles,
     measure: raw.measure === 'clear' ? 'clear' : 'center',   // older tickets were typed center to center
     whipIn: raw.whipIn ?? null,
-    endLeft: isEndFit(raw.endLeft) ? raw.endLeft : 'cap',
-    endRight: isEndFit(raw.endRight) ? raw.endRight : 'cap',
+    // older tickets have none: an entrance end fitting where fed, an end cap where not
+    endLeft: fitEnd(raw.endLeft, isFedEnd(raw.feed, 'left')),
+    endRight: fitEnd(raw.endRight, isFedEnd(raw.feed, 'right')),
     wire: { ...raw.wire, conductors }
   };
 }
@@ -561,18 +586,19 @@ export function checkBuild(raw: any): BuildCheck {
   if (colorsRaw.length !== devices || !colorsRaw.every(isDeviceColor)) return bad('every device needs a color');
 
   if (raw?.feed !== 'left' && raw?.feed !== 'right' && raw?.feed !== 'both') return bad('choose a feed end');
-  // what closes each end — missing means an end cap (what older tickets meant)
+  // what closes each end — an end cap only where it isn't fed, an entrance end
+  // fitting only where it is (missing, or the wrong one for the end, gets the usual one)
   for (const k of ['endLeft', 'endRight']) {
-    if (raw?.[k] !== undefined && !isEndFit(raw[k])) return bad(`the ${k === 'endLeft' ? 'left' : 'right'} end must be an end cap or a corner`);
+    if (raw?.[k] !== undefined && !isEndFit(raw[k])) return bad(`the ${k === 'endLeft' ? 'left' : 'right'} end must be an end cap, an entrance end fitting or a corner`);
   }
-  const endLeft: EndFit = isEndFit(raw?.endLeft) ? raw.endLeft : 'cap';
-  const endRight: EndFit = isEndFit(raw?.endRight) ? raw.endRight : 'cap';
+  const endLeft: EndFit = fitEnd(raw?.endLeft, isFedEnd(raw.feed, 'left'));
+  const endRight: EndFit = fitEnd(raw?.endRight, isFedEnd(raw.feed, 'right'));
 
-  // A missing whip is fine — that is an end cap (and what tickets sent before this field existed mean).
+  // A missing whip is fine — no whip, the wires capped off (and what tickets sent before this field existed mean).
   let whipIn: number | null = null;
   if (raw?.whipIn !== null && raw?.whipIn !== undefined) {
     whipIn = r16(num(raw.whipIn));
-    if (!(whipIn > 0)) return bad('whip length must be more than zero — leave it out for an end cap');
+    if (!(whipIn > 0)) return bad('whip length must be more than zero — leave it out for no whip');
     if (whipIn > MAX_WHIP_IN) return bad(`whip is over ${formatLength(MAX_WHIP_IN)}`);
   }
 
@@ -585,9 +611,10 @@ export function checkBuild(raw: any): BuildCheck {
   const conductors: Conductor[] = [];
   for (const c of cs as any[]) {
     if (!isRole(c?.role) || !isWireColor(c?.color)) return bad('every conductor needs a role and a color');
-    if (c?.size !== undefined && c.size !== null && c.size !== '' && !isWireSize(c.size)) return bad('a conductor has a wire size that is not on the list');
-    // a size the same as the build's is just the build's size
-    conductors.push(isWireSize(c?.size) && c.size !== w.size ? { role: c.role, color: c.color, size: c.size } : { role: c.role, color: c.color });
+    if (c?.size !== undefined && c.size !== null && c.size !== '' && !isConductorSize(c.size)) return bad('a conductor has a wire size that is not on the list');
+    // a size the same as the conductor's usual one (the build's; twice the copper for a supersize ground) is just that
+    conductors.push(isConductorSize(c?.size) && c.size !== defaultSize(c.role, w.size)
+      ? { role: c.role, color: c.color, size: c.size } : { role: c.role, color: c.color });
   }
 
   return {
@@ -624,8 +651,8 @@ export interface BuildDraft {
   eachGap: boolean;        // the "spacing of each gap" panel is open
   start: string;           // blank = centered; a bare number means inches
   feed: FeedEnd;
-  whip: string;            // whip length at the fed end(s); blank = end capped; a bare number means feet
-  endLeft: EndFit;         // what closes each end of the run
+  whip: string;            // whip length at the fed end(s); blank = no whip; a bare number means feet
+  endLeft: EndFit;         // what closes each end of the run (see fitEnd)
   endRight: EndFit;
   deviceColor: string;     // color for every device…
   colors: string[];        // …unless this has an entry for that device
@@ -639,7 +666,7 @@ export const emptyBuildDraft = (): BuildDraft => ({
   label: '', qty: '1', series: '', material: 'steel', channels: 1, length: '', devices: '',
   deviceType: 'duplex', types: [], place: 'top', places: [], receptacle: DEFAULT_RECEPTACLE, recepts: [],
   horizontal: false, boxDuplex: '', boxDouble: '',
-  measure: 'clear', spacing: '', gaps: [], eachGap: false, start: '', feed: 'left', whip: '', endLeft: 'cap', endRight: 'cap',
+  measure: 'clear', spacing: '', gaps: [], eachGap: false, start: '', feed: 'left', whip: '', endLeft: 'entrance', endRight: 'cap',
   deviceColor: DEFAULT_DEVICE_COLOR, colors: [], each: true,   // the list of devices starts open — that is where one device is made different
   wireType: DEFAULT_WIRE_TYPE, wireSize: DEFAULT_WIRE_SIZE,
   conductors: WIRE_PRESETS[0].conductors.map(c => ({ ...c }))
@@ -671,8 +698,8 @@ export function resolveDraft(d: BuildDraft): DraftResult {
   const horizontal = d.horizontal === true;
   const channels: 1 | 2 = d.channels === 2 ? 2 : 1;
   const material: Material = seriesDef(series)?.material || (isMaterial(d.material) ? d.material : 'steel');
-  const endLeft: EndFit = isEndFit(d.endLeft) ? d.endLeft : 'cap';
-  const endRight: EndFit = isEndFit(d.endRight) ? d.endRight : 'cap';
+  const endLeft: EndFit = fitEnd(d.endLeft, isFedEnd(d.feed, 'left'));
+  const endRight: EndFit = fitEnd(d.endRight, isFedEnd(d.feed, 'right'));
 
   // quantity
   let qty = NaN;
@@ -813,17 +840,17 @@ export function resolveDraft(d: BuildDraft): DraftResult {
     }
   }
 
-  // whip at the fed end(s) — blank means the wire is end capped there
+  // whip at the fed end(s) — blank means no whip: the wires are capped off there
   let whipIn: number | null = null;
   if ((d.whip || '').trim()) {
     const v = parseLength(d.whip, 'ft');
-    if (v === null || !(v > 0)) errors.whip = `Type the whip length like 6' or 6'-6" — or leave it blank for an end cap`;
+    if (v === null || !(v > 0)) errors.whip = `Type the whip length like 6' or 6'-6" — or leave it blank for no whip`;
     else if (v > MAX_WHIP_IN) errors.whip = `Longest whip is ${formatLength(MAX_WHIP_IN)}`;
     else whipIn = v;
   }
   if (!errors.whip) {
     echo.whip = whipIn === null
-      ? 'No whip — the wire is end capped'
+      ? 'No whip — wires capped off'
       : `${formatLength(whipIn)} whip at ${d.feed === 'both' ? 'each end' : `the ${d.feed} end`}`;
   }
 
@@ -930,7 +957,7 @@ export interface TicketTotals {
   builds: number; runs: number; devices: number; wireInches: number; lines: CutLine[];
   receptacles: CountLine[];   // receptacles to pull, by kind — a double duplex is two
   dataJacks: number;
-  fittings: CountLine[];      // end caps and corners, by kind
+  fittings: CountLine[];      // end caps, entrance end fittings and corners, by kind
 }
 
 // Every conductor is cut to conductorLength() — run + a foot per device + any
@@ -966,7 +993,7 @@ export function ticketTotals(builds: WiremoldBuild[]): TicketTotals {
   }
   const colorOrder = (k: string) => WIRE_COLORS.findIndex(c => c.key === k);
   const lines = Array.from(acc.values()).sort((a, b) =>
-    WIRE_SIZES.indexOf(a.size) - WIRE_SIZES.indexOf(b.size)
+    CONDUCTOR_SIZES.indexOf(a.size) - CONDUCTOR_SIZES.indexOf(b.size)
     || a.type.localeCompare(b.type)
     || colorOrder(a.color.key) - colorOrder(b.color.key));
   const receptacles: CountLine[] = [

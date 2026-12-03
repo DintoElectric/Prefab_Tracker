@@ -10,9 +10,9 @@ import {
   seriesDef, seriesLabel, fillBuild, isDeviceType, isPlace, conductorLength, deviceTypeLabel,
   deviceColor, wireColor, resolveDraft, emptyBuildDraft, ticketTotals, layoutBuild, formatLength,
   fmtFeetDecimal, sizeLabel, isDeviceColor, isRole, isWireColor, wireLengthText,
-  MATERIALS, RECEPTACLES, DEFAULT_RECEPTACLE, END_FITS, ROLE_COLOR,
-  isMaterial, isReceptacle, isEndFit, isWireSize, roleLabel, materialLabel, receptacleLabel, receptacleDef,
-  endFitLabel, conductorSize,
+  MATERIALS, RECEPTACLES, DEFAULT_RECEPTACLE, ROLE_COLOR,
+  isMaterial, isReceptacle, roleLabel, materialLabel, receptacleLabel, receptacleDef,
+  endFitLabel, conductorSize, CONDUCTOR_SIZES, isConductorSize, defaultSize, endFitsFor, fitEnd, isFedEnd,
   type BuildDraft, type DraftResult, type WiremoldBuild, type WiremoldTicket, type TicketTotals, type WireRole,
   type DeviceType, type Place, type Conductor, type WireSize
 } from '../data/wiremold';
@@ -130,11 +130,12 @@ function cleanBuildDraft(raw: any): BuildDraft {
   d.material = isMaterial(raw.material) ? raw.material : 'steel';
   d.receptacle = isReceptacle(raw.receptacle) ? raw.receptacle : DEFAULT_RECEPTACLE;
   d.recepts = Array.isArray(raw.recepts) ? raw.recepts.map((x: unknown) => (isReceptacle(x) ? x : '')) : [];
-  d.endLeft = isEndFit(raw.endLeft) ? raw.endLeft : 'cap';
-  d.endRight = isEndFit(raw.endRight) ? raw.endRight : 'cap';
+  // never an end cap on a fed end (drafts saved before that rule may have one)
+  d.endLeft = fitEnd(raw.endLeft, isFedEnd(d.feed, 'left'));
+  d.endRight = fitEnd(raw.endRight, isFedEnd(d.feed, 'right'));
   const cs = Array.isArray(raw.conductors)
     ? raw.conductors.filter((c: any) => isRole(c?.role) && isWireColor(c?.color))
-      .map((c: any): Conductor => ({ role: c.role as WireRole, color: c.color as string, ...(isWireSize(c.size) ? { size: c.size as WireSize } : {}) }))
+      .map((c: any): Conductor => ({ role: c.role as WireRole, color: c.color as string, ...(isConductorSize(c.size) ? { size: c.size as WireSize } : {}) }))
     : [];
   d.conductors = cs.length ? cs : base.conductors;
   return d;
@@ -165,12 +166,13 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
   const deviceCount = /^\d+$/.test(d.devices.trim()) ? Math.min(parseInt(d.devices, 10), MAX_DEVICES) : 0;
   const setConductor = (j: number, patch: Partial<Conductor>) =>
     onPatch({ conductors: d.conductors.map((c, k) => (k === j ? { ...c, ...patch } : c)) });
-  // A conductor's size: the build's unless it has its own ('' sends it back to the build's).
+  // A conductor's size: its usual one (the build's; twice the copper for a
+  // supersize ground) unless it has its own ('' sends it back to the usual one).
   const setConductorSize = (j: number, size: string) =>
     onPatch({ conductors: d.conductors.map((c, k) => {
       if (k !== j) return c;
       const { size: _drop, ...rest } = c;
-      return isWireSize(size) ? { ...rest, size } : rest;
+      return isConductorSize(size) ? { ...rest, size } : rest;
     }) });
   const addConductor = (role: WireRole) =>
     onPatch({ conductors: [...d.conductors, { role, color: ROLE_COLOR[role] || 'black' }] });
@@ -609,29 +611,39 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
             <div className="wm-seg" role="group" aria-label={`${p} feed end`}>
               {FEED_ENDS.map(f => (
                 <button key={f.v} type="button" aria-pressed={d.feed === f.v} className={'chip' + (d.feed === f.v ? ' sel' : '')}
-                  onClick={() => onPatch({ feed: f.v })}>{f.label}</button>
+                  onClick={() => onPatch({
+                    feed: f.v,
+                    // a newly fed end loses its end cap; an end no longer fed loses its entrance fitting
+                    endLeft: fitEnd(d.endLeft, isFedEnd(f.v, 'left')),
+                    endRight: fitEnd(d.endRight, isFedEnd(f.v, 'right'))
+                  })}>{f.label}</button>
               ))}
             </div>
             <div className="wm-help">Left and right as you face the run.</div>
           </div>
 
-          {/* what closes each end: an end cap, or a corner */}
-          <div className="wm-pair">
-            {(['endLeft', 'endRight'] as const).map(k => (
-              <div className="wm-f" key={k}>
-                <label htmlFor={`wm-${k}-${n}`}>{k === 'endLeft' ? 'Left end' : 'Right end'}</label>
-                <select id={`wm-${k}-${n}`} aria-label={`${p} ${k === 'endLeft' ? 'left' : 'right'} end`} value={d[k]}
-                  onChange={ev => onPatch({ [k]: ev.target.value } as Partial<BuildDraft>)}>
-                  {END_FITS.map(f => <option key={f.v} value={f.v}>{f.label}</option>)}
-                </select>
-              </div>
-            ))}
+          {/* what closes each end: an entrance end fitting where it is fed, an end cap where it isn't, or a corner */}
+          <div className="wm-pair wm-ends">
+            {(['endLeft', 'endRight'] as const).map(k => {
+              const side = k === 'endLeft' ? 'left' : 'right';
+              const fed = isFedEnd(d.feed, side);
+              return (
+                <div className="wm-f" key={k}>
+                  <label htmlFor={`wm-${k}-${n}`}>{k === 'endLeft' ? 'Left end' : 'Right end'}{fed ? ' — fed' : ''}</label>
+                  <select id={`wm-${k}-${n}`} aria-label={`${p} ${side} end`} value={fitEnd(d[k], fed)}
+                    onChange={ev => onPatch({ [k]: ev.target.value } as Partial<BuildDraft>)}>
+                    {endFitsFor(fed).map(f => <option key={f.v} value={f.v}>{f.label}</option>)}
+                  </select>
+                </div>
+              );
+            })}
           </div>
+          <div className="wm-help" style={{ marginTop: -6 }}>An end cap goes only on an end that isn’t fed. A fed end takes an entrance end fitting or a corner.</div>
 
-          {/* whip at the fed end — blank means the wire is end capped */}
+          {/* whip at the fed end — blank means no whip: the wires are capped off */}
           <div className="wm-f">
             <label htmlFor={`wm-wh-${n}`}>Whip length (optional)</label>
-            <input id={`wm-wh-${n}`} className="input" aria-label={`${p} whip`} placeholder="blank = end capped" autoComplete="off"
+            <input id={`wm-wh-${n}`} className="input" aria-label={`${p} whip`} placeholder="blank = no whip" autoComplete="off"
               value={d.whip || ''} onChange={ev => onPatch({ whip: ev.target.value.slice(0, 20) })} />
             {e.whip ? <div className="wm-why">{e.whip}</div> : <div className="wm-echo">{res.echo.whip || ''}</div>}
             <div className="wm-help">A plain number is feet (6 = 6'). The whip’s length is added to every conductor.</div>
@@ -670,7 +682,11 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                   onChange={ev => {
                     const role = ev.target.value as WireRole;
                     // a ground is green, an isolated ground green with a yellow tracer
-                    setConductor(j, { role, ...(ROLE_COLOR[role] ? { color: ROLE_COLOR[role] } : {}) });
+                    const { size, ...rest } = c;
+                    // a size that is just the new role's usual one goes back to following the build
+                    const keep = size && size !== defaultSize(role, d.wireSize) ? { size } : {};
+                    onPatch({ conductors: d.conductors.map((x, k) => (k === j
+                      ? { ...rest, ...keep, role, ...(ROLE_COLOR[role] ? { color: ROLE_COLOR[role] } : {}) } : x)) });
                   }}>
                   {ROLES.map(r => <option key={r.v} value={r.v}>{r.label}</option>)}
                 </select>
@@ -680,11 +696,17 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                     {WIRE_COLORS.map(w => <option key={w.key} value={w.key}>{w.label}</option>)}
                   </select>
                 </div>
-                <select aria-label={`${p} conductor ${j + 1} size`} className={c.size && c.size !== d.wireSize ? 'own' : ''}
-                  value={c.size && c.size !== d.wireSize ? c.size : ''} onChange={ev => setConductorSize(j, ev.target.value)}>
-                  <option value="">{sizeLabel(d.wireSize)}</option>
-                  {WIRE_SIZES.filter(z => z !== d.wireSize).map(z => <option key={z} value={z}>{sizeLabel(z)}</option>)}
-                </select>
+                {(() => {
+                  const def = defaultSize(c.role, d.wireSize);
+                  const own = !!c.size && c.size !== def;
+                  return (
+                    <select aria-label={`${p} conductor ${j + 1} size`} className={own ? 'own' : ''}
+                      value={own ? c.size : ''} onChange={ev => setConductorSize(j, ev.target.value)}>
+                      <option value="">{sizeLabel(def)}</option>
+                      {CONDUCTOR_SIZES.filter(z => z !== def).map(z => <option key={z} value={z}>{sizeLabel(z)}</option>)}
+                    </select>
+                  );
+                })()}
                 <button type="button" className="btn btn-secondary btn-xs" aria-label={`Remove conductor ${j + 1}`}
                   onClick={() => onPatch({ conductors: d.conductors.filter((_, k) => k !== j) })}>✕</button>
               </div>
@@ -695,10 +717,12 @@ function BuildCard({ n, d, res, canRemove, canDuplicate, onPatch, onDuplicate, o
                 <button type="button" className="wm-linkbtn" onClick={() => addConductor('hot')}>+ Conductor</button>
                 <button type="button" className="wm-linkbtn" onClick={() => addConductor('ground')}>+ Ground</button>
                 <button type="button" className="wm-linkbtn" onClick={() => addConductor('isoground')}>+ Isolated ground</button>
+                <button type="button" className="wm-linkbtn" onClick={() => addConductor('superground')}>+ Supersize ground</button>
               </div>
             )}
             <div className="wm-help">
               Size is the wire size above unless a conductor has its own — an oversized neutral, say.
+              A supersize ground is twice the copper of that size, rounded up ({sizeLabel(d.wireSize)} wire → {sizeLabel(defaultSize('superground', d.wireSize))} ground), and follows it if the size changes.
             </div>
           </div>
         </div>
@@ -894,7 +918,7 @@ function BuildDetail({ b: raw, n }: { b: WiremoldBuild; n: number }) {
           <dt>Ends</dt><dd>Left: {endFitLabel(b.endLeft)} · Right: {endFitLabel(b.endRight)}</dd>
           <dt>Fed from</dt><dd>{feed}</dd>
           <dt>Whip</dt>
-          <dd>{b.whipIn ? `${formatLength(b.whipIn)}${b.feed === 'both' ? ' at each end' : ''}` : 'None — wire end capped'}</dd>
+          <dd>{b.whipIn ? `${formatLength(b.whipIn)}${b.feed === 'both' ? ' at each end' : ''}` : 'None — wires capped off'}</dd>
           <dt>Wire</dt><dd>{sizeLabel(b.wire.size)} {b.wire.type}</dd>
           <dt>Conductors</dt>
           <dd>
