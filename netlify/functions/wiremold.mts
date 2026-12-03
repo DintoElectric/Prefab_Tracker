@@ -1,7 +1,8 @@
 import { getStore } from '@netlify/blobs';
 import { configStore, currentUser, json, unauthorized, forbidden } from '../lib/store.mts';
 import { cleanTicketInput, WM_STATUSES, ticketTotals, fillBuild, fmtFeetDecimal } from '../../src/data/wiremold.ts';
-import { notifyNew, notifyStatus, type Detail } from '../lib/notify.mts';
+import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
+import { applyPatch } from '../lib/schedule.mts';
 
 // The rows a wiremold ticket adds to its email: how many builds and devices,
 // and how much wire. (fillBuild first: a ticket stored before a field existed
@@ -11,7 +12,8 @@ function emailDetails(rec: any): Detail[] {
   return [
     ['Builds', `${t.builds} build${t.builds === 1 ? '' : 's'} · ${t.runs} run${t.runs === 1 ? '' : 's'}`],
     ['Devices', String(t.devices)],
-    ['Wire', t.wireInches ? fmtFeetDecimal(t.wireInches) : 'None — data jacks only']
+    ['Wire', t.wireInches ? fmtFeetDecimal(t.wireInches) : 'None — data jacks only'],
+    ['Build week', rec.week ? `Week of ${fmtDay(rec.week) || rec.week}` : '']
   ];
 }
 
@@ -76,6 +78,7 @@ export default async function handler(req: Request, _context: any) {
       by: user.name, // the signed-in account, never client-supplied
       byUser: user.username, // who to email about it later — the display name can change, this cannot
       status: 'Submitted',
+      week: null, // set when prefab puts it on the build schedule
       createdAt: new Date().toISOString()
     };
     await store.setJSON(ticketId, record);
@@ -87,15 +90,16 @@ export default async function handler(req: Request, _context: any) {
     const rec: any = await store.get(id, { type: 'json' });
     if (!rec) return json({ error: 'Wiremold ticket not found' }, 404);
 
-    // PATCH /api/wiremold/:id — status only, prefab & admin.
+    // PATCH /api/wiremold/:id — { status } or { week }, prefab & admin. Same
+    // rules as catalog requests: a week makes it Scheduled, no week puts it back.
     if (req.method === 'PATCH') {
       if (user.role === 'foreman') return forbidden();
       let body: any;
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
-      if (!('status' in body)) return json({ error: 'Nothing to update' }, 400);
-      if (!WM_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
+      if ('status' in body && !WM_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
       const before = rec.status;
-      rec.status = body.status;
+      const bad = applyPatch(rec, body);
+      if (bad) return json({ error: bad }, 400);
       await store.setJSON(id, rec);
       await notifyStatus(req, 'wiremold', rec, before, user, () => emailDetails(rec));
       return json({ ticket: rec });

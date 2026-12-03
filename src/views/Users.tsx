@@ -75,9 +75,9 @@ function NotifyPanel({ myEmail, flash }: { myEmail: string; flash: (m: string) =
         <span className={'nt-state' + (st.enabled ? ' on' : '')} data-testid="nt-state">{st.enabled ? 'On' : 'Off'}</span>
       </div>
       <p className="nt-help">
-        A new request, wire pull sheet or wiremold ticket emails everyone with <b>New tickets</b> ticked below
-        (prefab accounts start ticked). When a ticket is marked <b>Scheduled</b> or <b>Ready</b>, whoever submitted it is
-        emailed if <b>Their updates</b> is ticked. Nobody is emailed about something they did themselves.
+        A new request, wire pull sheet, wiremold or bend ticket emails everyone with <b>New tickets</b> ticked below
+        (prefab accounts start ticked), including whoever submitted it. When a ticket is marked <b>Scheduled</b> or
+        <b>Ready</b>, whoever submitted it is emailed if <b>Their updates</b> is ticked.
       </p>
 
       <ul className="nt-steps">
@@ -275,7 +275,7 @@ export function Users({ me, flash }: { me: string; flash: (m: string) => void })
                   </select>
                 </td>
                 <td className={'nt-checks' + (u.email ? '' : ' noemail')}>
-                  <label title="An email for every new request, wire pull sheet and wiremold ticket">
+                  <label title="An email for every new request, wire pull sheet, wiremold and bend ticket — their own included">
                     <input type="checkbox" aria-label={`${u.username} gets new tickets`} checked={u.notifyNew}
                       onChange={e => setNotify(u, 'notifyNew', e.target.checked)} />
                     New tickets

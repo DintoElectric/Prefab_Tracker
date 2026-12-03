@@ -38,9 +38,10 @@
 export type FeedEnd = 'left' | 'right' | 'both';
 export type WireRole = 'hot' | 'neutral' | 'ground';
 export type WireSize = '14' | '12' | '10' | '8';
-export type WmStatus = 'Submitted' | 'In Build' | 'Ready' | 'Closed';
+export type WmStatus = 'Submitted' | 'Scheduled' | 'In Build' | 'Ready' | 'Closed';
 
-export const WM_STATUSES: WmStatus[] = ['Submitted', 'In Build', 'Ready', 'Closed'];
+// The same steps catalog requests go through, so every ticket is queued and scheduled alike.
+export const WM_STATUSES: WmStatus[] = ['Submitted', 'Scheduled', 'In Build', 'Ready', 'Closed'];
 export const MAX_LENGTH_IN = 100 * 12;   // longest run on one build
 export const MAX_DEVICES = 60;
 export const MAX_QTY = 99;
@@ -873,6 +874,8 @@ export interface WiremoldTicket {
   priority: 'Standard' | 'Hot';
   notes: string;
   status: WmStatus;
+  week?: string | null;  // build week (its Monday) once it is on the schedule
+  byUser?: string;       // username of whoever submitted it (absent on older tickets)
   builds: WiremoldBuild[];
   createdAt: string;
 }

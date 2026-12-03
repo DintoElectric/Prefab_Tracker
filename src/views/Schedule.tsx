@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { STATUSES, mondayOf, iso, weekLabel, pieces, type PrefabRequest } from '../data/model';
+import { mondayOf, iso, weekLabel } from '../data/model';
+import { kindLabel, nextStatus, type QueueItem } from '../data/queue';
 import { StatusTag } from '../lib/ui';
+import '../styles/queue.css';
 
-export function Schedule({ requests, onSchedule, onAdvance, onTicket }: {
-  requests: PrefabRequest[];
-  onSchedule: (id: string, week: string | null) => void;
-  onAdvance: (id: string) => void;
-  onTicket: (id: string) => void;
+// Every kind of ticket is dragged onto a build week the same way.
+export function Schedule({ items, onSchedule, onAdvance, onOpen }: {
+  items: QueueItem[];
+  onSchedule: (item: QueueItem, week: string | null) => void;
+  onAdvance: (item: QueueItem) => void;
+  onOpen: (item: QueueItem) => void;
 }) {
   const [dragOver, setDragOver] = useState<string | null>(null);
   const mon = mondayOf(new Date());
@@ -16,64 +19,71 @@ export function Schedule({ requests, onSchedule, onAdvance, onTicket }: {
     return { key, label: (k === 0 ? 'This week · ' : k === 1 ? 'Next week · ' : '') + weekLabel(key) };
   });
   const weekKeys = weeks.map(w => w.key);
-  const unscheduled = requests.filter(r => r.status !== 'Closed' && (!r.week || !weekKeys.includes(r.week)));
+  const unscheduled = items.filter(r => r.status !== 'Closed' && (!r.week || !weekKeys.includes(r.week)));
+  const keyOf = (r: QueueItem) => `${r.kind}:${r.id}`;
 
-  const card = (r: PrefabRequest) => (
-    <div key={r.id} className="sched-card" draggable
+  const card = (r: QueueItem) => (
+    <div key={keyOf(r)} className="sched-card" draggable data-kind={r.kind} data-id={r.id}
       style={{ borderLeft: `4px solid ${r.priority === 'Hot' ? 'var(--color-accent)' : 'var(--color-neutral-700)'}` }}
-      onDragStart={e => { e.dataTransfer.setData('text/plain', r.id); e.dataTransfer.effectAllowed = 'move'; }}>
+      onDragStart={e => { e.dataTransfer.setData('text/plain', keyOf(r)); e.dataTransfer.effectAllowed = 'move'; }}>
       <div className="row1">
         <span className="mono" style={{ fontSize: 12 }}>{r.id}</span>
+        <span className={'kind-tag kind-' + r.kind}>{kindLabel(r.kind)}</span>
         <StatusTag s={r.status} />
       </div>
       <div className="job">{r.job}</div>
-      <div className="meta">{pieces(r)} pcs · {r.by.replace(/ — .*$/, '')}</div>
+      <div className="meta">{r.size} · {r.by.replace(/ — .*$/, '')}</div>
       <div className="acts">
-        <button className="btn btn-secondary btn-xs" onClick={() => onTicket(r.id)}>Ticket</button>
+        <button className="btn btn-secondary btn-xs" onClick={() => onOpen(r)}>{r.kind === 'request' ? 'Ticket' : 'Open'}</button>
         {r.status !== 'Closed' && (
-          <button className="btn btn-primary btn-xs" onClick={() => onAdvance(r.id)}>
-            → {STATUSES[Math.min(STATUSES.indexOf(r.status) + 1, STATUSES.length - 1)]}
-          </button>
+          <button className="btn btn-primary btn-xs" onClick={() => onAdvance(r)}>→ {nextStatus(r.status)}</button>
         )}
       </div>
     </div>
   );
 
   const dropProps = (key: string | null) => ({
-    onDragOver: (e: React.DragEvent) => { e.preventDefault(); if (dragOver !== key) setDragOver(key ?? 'unsched'); },
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); if (dragOver !== (key ?? 'unsched')) setDragOver(key ?? 'unsched'); },
     onDragLeave: () => { if (dragOver === (key ?? 'unsched')) setDragOver(null); },
     onDrop: (e: React.DragEvent) => {
       e.preventDefault();
       setDragOver(null);
-      const id = e.dataTransfer.getData('text/plain');
-      if (id) onSchedule(id, key);
+      const k = e.dataTransfer.getData('text/plain');
+      const item = items.find(r => keyOf(r) === k);
+      if (item) onSchedule(item, key);
     }
   });
+
+  // A week's load: how many tickets, and the catalog pieces among them.
+  const load = (list: QueueItem[]) => {
+    const pcs = list.reduce((a, r) => a + r.pcs, 0);
+    return { pcs, text: `${list.length} ticket${list.length === 1 ? '' : 's'}${pcs ? ` · ${pcs} pcs` : ''}` };
+  };
 
   return (
     <div className="cat-main">
       <div className="sched-hdr">
         <h2>Build schedule</h2>
-        <span className="hint">Drag a request onto a build week</span>
+        <span className="hint">Drag a request, pull sheet, wiremold or bend ticket onto a build week</span>
       </div>
       <div className="sched-row">
-        <div className={'sched-col unsched' + (dragOver === 'unsched' ? ' over' : '')} {...dropProps(null)}>
+        <div className={'sched-col unsched' + (dragOver === 'unsched' ? ' over' : '')} data-week="unscheduled" {...dropProps(null)}>
           <div className="sched-col-hdr">
             <span className="t">Unscheduled</span>
-            <span className="load">{unscheduled.length} req</span>
+            <span className="load">{load(unscheduled).text}</span>
           </div>
           <div className="sched-cards">{unscheduled.map(card)}</div>
         </div>
         {weeks.map(w => {
-          const items = requests.filter(r => r.week === w.key && r.status !== 'Closed');
-          const load = items.reduce((a, r) => a + pieces(r), 0);
+          const list = items.filter(r => r.week === w.key && r.status !== 'Closed');
+          const l = load(list);
           return (
-            <div key={w.key} className={'sched-col week' + (dragOver === w.key ? ' over' : '')} {...dropProps(w.key)}>
+            <div key={w.key} className={'sched-col week' + (dragOver === w.key ? ' over' : '')} data-week={w.key} {...dropProps(w.key)}>
               <div className="sched-col-hdr">
                 <span className="t">{w.label}</span>
-                <span className={'load' + (load > 120 ? ' hotload' : '')}>{load} pcs</span>
+                <span className={'load' + (l.pcs > 120 ? ' hotload' : '')}>{l.text}</span>
               </div>
-              <div className="sched-cards">{items.map(card)}</div>
+              <div className="sched-cards">{list.map(card)}</div>
             </div>
           );
         })}

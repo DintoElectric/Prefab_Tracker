@@ -661,7 +661,7 @@ function SheetCard({ sheet, canWork, canAttach, isAdmin, startOpen, flash, onAdv
   const closed = sheet.status === 'Closed';
 
   return (
-    <div className="req-card wp-detail">
+    <div className="req-card wp-detail" id={`ticket-${sheet.id}`}>
       <div className="req-hdr">
         <span className="req-id">{sheet.id}</span>
         <span className="req-job">{sheet.job}</span>
@@ -725,12 +725,13 @@ function SheetCard({ sheet, canWork, canAttach, isAdmin, startOpen, flash, onAdv
 
 // ───────────────────────── module ─────────────────────────
 
-export function WirePulls({ user, flash }: { user: SessionUser; flash: (m: string) => void }) {
+// focusId: opened from the Queue or Schedule — show the list with that sheet open.
+export function WirePulls({ user, flash, focusId }: { user: SessionUser; flash: (m: string) => void; focusId?: string | null }) {
   const canSubmit = user.role !== 'prefab';
   const canWork = user.role !== 'foreman';
   const isAdmin = user.role === 'admin';
 
-  const [mode, setMode] = useState<'new' | 'list'>(canSubmit ? 'new' : 'list');
+  const [mode, setMode] = useState<'new' | 'list'>(focusId || !canSubmit ? 'list' : 'new');
   const [sheets, setSheets] = useState<WirePullSheet[]>([]);
   const [loadErr, setLoadErr] = useState('');
   const [printId, setPrintId] = useState<string | null>(null);
@@ -752,6 +753,12 @@ export function WirePulls({ user, flash }: { user: SessionUser; flash: (m: strin
     const t = window.setInterval(load, 30000);
     return () => window.clearInterval(t);
   }, [load]);
+
+  // Opened from the queue: bring that sheet into view once it has loaded.
+  useEffect(() => {
+    if (!focusId || !sheets.length) return;
+    document.getElementById(`ticket-${focusId}`)?.scrollIntoView({ block: 'start' });
+  }, [focusId, sheets.length]);
 
   // Print one sheet at a time: show only that card, open the dialog, and
   // restore the full list when it closes.
@@ -824,7 +831,7 @@ export function WirePulls({ user, flash }: { user: SessionUser; flash: (m: strin
           )}
           {shown.map(s => (
             <SheetCard key={s.id} sheet={s} canWork={canWork} canAttach={user.role !== 'prefab'} isAdmin={isAdmin}
-              startOpen={printId === s.id} flash={flash}
+              startOpen={printId === s.id || focusId === s.id} flash={flash}
               onAdvance={advance} onDelete={remove} onPrint={setPrintId}
               onChanged={next => setSheets(prev => prev.map(x => x.id === next.id ? next : x))} />
           ))}

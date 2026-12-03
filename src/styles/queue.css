@@ -1,0 +1,12 @@
+/* ── Queue and Schedule: every kind of ticket in one place ── */
+
+.q-filter { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.q-filter .chip { height: 38px; padding: 0 14px; font-size: 11px; }
+
+/* what kind of ticket a row or card is */
+.kind-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; border: 1px solid currentColor; }
+.kind-tag.kind-request { color: var(--color-neutral-800); }
+.kind-tag.kind-wirepull { color: #1d5fa8; }
+.kind-tag.kind-wiremold { color: #6b4bb0; }
+.kind-tag.kind-bend { color: #1f7a3d; }
+.sched-card .row1 { flex-wrap: wrap; }

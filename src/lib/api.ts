@@ -1,6 +1,10 @@
 import type { PrefabRequest, MaterialRow, SessionUser, Role, SpecProfile, SpecProfileLimits } from '../data/model';
 import type { WirePullSheet, BoxRow, VoltageSystem } from '../data/wirepulls';
 import type { WiremoldTicket, WiremoldBuild } from '../data/wiremold';
+import type { BendTicket, BendItem } from '../data/bendtickets';
+
+// Every kind of ticket moves through the queue the same way: a status step, or a build week.
+export type TicketPatch = { status: string } | { week: string | null };
 
 export interface AccountRow {
   username: string; name: string; role: Role; active: boolean; createdAt: string;
@@ -79,7 +83,7 @@ export const api = {
     job: string; floor: string; panel: string; system: VoltageSystem;
     needBy: string; priority: string; notes: string; boxes: BoxRow[];
   }) => call<{ sheet: WirePullSheet }>('/api/wirepulls', { method: 'POST', body: JSON.stringify(payload) }),
-  patchWirePull: (id: string, body: { status: string }) =>
+  patchWirePull: (id: string, body: TicketPatch) =>
     call<{ sheet: WirePullSheet }>(`/api/wirepulls/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteWirePull: (id: string) => call<{ ok: true }>(`/api/wirepulls/${id}`, { method: 'DELETE' }),
 
@@ -104,7 +108,14 @@ export const api = {
   listWiremold: () => call<{ tickets: WiremoldTicket[] }>('/api/wiremold'),
   createWiremold: (payload: { job: string; needBy: string; priority: string; notes: string; builds: WiremoldBuild[] }) =>
     call<{ ticket: WiremoldTicket }>('/api/wiremold', { method: 'POST', body: JSON.stringify(payload) }),
-  patchWiremold: (id: string, body: { status: string }) =>
+  patchWiremold: (id: string, body: TicketPatch) =>
     call<{ ticket: WiremoldTicket }>(`/api/wiremold/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  deleteWiremold: (id: string) => call<{ ok: true }>(`/api/wiremold/${id}`, { method: 'DELETE' })
+  deleteWiremold: (id: string) => call<{ ok: true }>(`/api/wiremold/${id}`, { method: 'DELETE' }),
+
+  listBends: () => call<{ tickets: BendTicket[] }>('/api/bends'),
+  createBends: (payload: { job: string; needBy: string; priority: string; notes: string; items: BendItem[] }) =>
+    call<{ ticket: BendTicket }>('/api/bends', { method: 'POST', body: JSON.stringify(payload) }),
+  patchBends: (id: string, body: TicketPatch) =>
+    call<{ ticket: BendTicket }>(`/api/bends/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteBends: (id: string) => call<{ ok: true }>(`/api/bends/${id}`, { method: 'DELETE' })
 };

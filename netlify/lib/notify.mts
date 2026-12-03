@@ -1,9 +1,10 @@
 // Email notifications, sent through Postmark.
 //
 // What sends:
-//   • a NEW request, wire pull sheet or wiremold ticket  → everyone with "New tickets" on
-//     (by default the prefab accounts), flagged HOT in the subject when it is
-//   • a ticket marked SCHEDULED or READY                 → the person who submitted it
+//   • a NEW request, wire pull sheet, wiremold or bend ticket → everyone with "New tickets"
+//     on (by default the prefab accounts) — the person who submitted it included —
+//     flagged HOT in the subject when it is
+//   • a ticket marked SCHEDULED or READY → the person who submitted it, whoever marked it
 //
 // What it needs before anything goes out:
 //   • POSTMARK_SERVER_TOKEN in the site's environment variables (Netlify)
@@ -83,8 +84,8 @@ function ownerOf(rec: any, users: UserRecord[]): UserRecord | null {
 }
 
 // ── the email itself ──
-export type Kind = 'request' | 'wirepull' | 'wiremold';
-const NOUN: Record<Kind, string> = { request: 'prefab request', wirepull: 'wire pull sheet', wiremold: 'wiremold ticket' };
+export type Kind = 'request' | 'wirepull' | 'wiremold' | 'bend';
+const NOUN: Record<Kind, string> = { request: 'prefab request', wirepull: 'wire pull sheet', wiremold: 'wiremold ticket', bend: 'bend ticket' };
 export type Detail = [label: string, value: string];
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -207,7 +208,7 @@ export async function notifyNew(req: Request, kind: Kind, rec: any, actor: UserR
     const settings = await live();
     if (!settings) return;
     const users = await loadUsers();
-    const to = users.filter(u => reachable(u) && wantsNew(u) && u.username !== actor.username).map(u => u.email as string);
+    const to = users.filter(u => reachable(u) && wantsNew(u)).map(u => u.email as string);
     if (!to.length) return;
     let extra: Detail[] = [];
     try { extra = details(); } catch (e) { console.error('[notify] could not summarize the ticket', e); }
@@ -237,7 +238,7 @@ export async function notifyStatus(req: Request, kind: Kind, rec: any, before: u
     const settings = await live();
     if (!settings) return;
     const owner = ownerOf(rec, await loadUsers());
-    if (!owner || !reachable(owner) || !wantsStatus(owner) || owner.username === actor.username) return;
+    if (!owner || !reachable(owner) || !wantsStatus(owner)) return;
     let extra: Detail[] = [];
     try { extra = details(); } catch (e) { console.error('[notify] could not summarize the ticket', e); }
     const noun = NOUN[kind];

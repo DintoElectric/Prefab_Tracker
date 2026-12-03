@@ -802,7 +802,7 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
   const closed = ticket.status === 'Closed';
 
   return (
-    <div className="req-card">
+    <div className="req-card" id={`ticket-${ticket.id}`}>
       <div className="req-hdr">
         <span className="req-id">{ticket.id}</span>
         <span className="req-job">{ticket.job}</span>
@@ -851,12 +851,13 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
 
 // ───────────────────────── module ─────────────────────────
 
-export function Wiremold({ user, flash }: { user: SessionUser; flash: (m: string) => void }) {
+// focusId: opened from the Queue or Schedule — show the list with that ticket open.
+export function Wiremold({ user, flash, focusId }: { user: SessionUser; flash: (m: string) => void; focusId?: string | null }) {
   const canSubmit = user.role !== 'prefab';
   const canWork = user.role !== 'foreman';
   const isAdmin = user.role === 'admin';
 
-  const [mode, setMode] = useState<'new' | 'list'>(canSubmit ? 'new' : 'list');
+  const [mode, setMode] = useState<'new' | 'list'>(focusId || !canSubmit ? 'list' : 'new');
   const [tickets, setTickets] = useState<WiremoldTicket[]>([]);
   const [loadErr, setLoadErr] = useState('');
   const [printId, setPrintId] = useState<string | null>(null);
@@ -876,6 +877,12 @@ export function Wiremold({ user, flash }: { user: SessionUser; flash: (m: string
     const t = window.setInterval(load, 30000);
     return () => window.clearInterval(t);
   }, [load]);
+
+  // Opened from the queue: bring that ticket into view once it has loaded.
+  useEffect(() => {
+    if (!focusId || !tickets.length) return;
+    document.getElementById(`ticket-${focusId}`)?.scrollIntoView({ block: 'start' });
+  }, [focusId, tickets.length]);
 
   // Print one ticket at a time: show only that card, open the dialog, and
   // restore the full list when it closes.
@@ -947,7 +954,7 @@ export function Wiremold({ user, flash }: { user: SessionUser; flash: (m: string
             </div>
           )}
           {shown.map(t => (
-            <TicketCard key={t.id} ticket={t} canWork={canWork} isAdmin={isAdmin} startOpen={printId === t.id}
+            <TicketCard key={t.id} ticket={t} canWork={canWork} isAdmin={isAdmin} startOpen={printId === t.id || focusId === t.id}
               onAdvance={advance} onDelete={remove} onPrint={setPrintId} />
           ))}
         </>

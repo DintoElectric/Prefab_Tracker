@@ -4,7 +4,8 @@ import {
   cleanSheetInput, WP_STATUSES, sniffFileType, cleanFileName, MAX_FILE_BYTES, MAX_FILES,
   buildReport, fmtFeet, systemDef
 } from '../../src/data/wirepulls.ts';
-import { notifyNew, notifyStatus, type Detail } from '../lib/notify.mts';
+import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
+import { applyPatch } from '../lib/schedule.mts';
 
 // The rows a pull sheet adds to its email: where it is, and how much wire.
 function emailDetails(rec: any): Detail[] {
@@ -14,7 +15,8 @@ function emailDetails(rec: any): Detail[] {
     ['Panel', String(rec.panel || '')],
     ['Floor', String(rec.floor || '')],
     ['Voltage', systemDef(rec.system).label],
-    ['Wire', `${report.wires} wire${report.wires === 1 ? '' : 's'} in ${boxes} box${boxes === 1 ? '' : 'es'} · ${fmtFeet(report.feet)}`]
+    ['Wire', `${report.wires} wire${report.wires === 1 ? '' : 's'} in ${boxes} box${boxes === 1 ? '' : 'es'} · ${fmtFeet(report.feet)}`],
+    ['Build week', rec.week ? `Week of ${fmtDay(rec.week) || rec.week}` : '']
   ];
 }
 
@@ -86,6 +88,7 @@ export default async function handler(req: Request, _context: any) {
       by: user.name, // the signed-in account, never client-supplied
       byUser: user.username, // who to email about it later — the display name can change, this cannot
       status: 'Submitted',
+      week: null, // set when prefab puts it on the build schedule
       files: [],
       createdAt: new Date().toISOString()
     };
@@ -154,15 +157,16 @@ export default async function handler(req: Request, _context: any) {
       return json({ error: 'Not found' }, 404);
     }
 
-    // PATCH /api/wirepulls/:id — status only, prefab & admin.
+    // PATCH /api/wirepulls/:id — { status } or { week }, prefab & admin. Same
+    // rules as catalog requests: a week makes it Scheduled, no week puts it back.
     if (req.method === 'PATCH') {
       if (user.role === 'foreman') return forbidden();
       let body: any;
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
-      if (!('status' in body)) return json({ error: 'Nothing to update' }, 400);
-      if (!WP_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
+      if ('status' in body && !WP_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
       const before = rec.status;
-      rec.status = body.status;
+      const bad = applyPatch(rec, body);
+      if (bad) return json({ error: bad }, 400);
       await store.setJSON(id, rec);
       await notifyStatus(req, 'wirepull', rec, before, user, () => emailDetails(rec));
       return json({ sheet: rec });

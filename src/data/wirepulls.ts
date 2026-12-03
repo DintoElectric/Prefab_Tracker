@@ -26,9 +26,10 @@
 // must stay pure — no DOM, no React, no Node-only APIs.
 
 export type VoltageSystem = '208Y/120' | '480Y/277';
-export type WirePullStatus = 'Submitted' | 'In Build' | 'Ready' | 'Closed';
+export type WirePullStatus = 'Submitted' | 'Scheduled' | 'In Build' | 'Ready' | 'Closed';
 
-export const WP_STATUSES: WirePullStatus[] = ['Submitted', 'In Build', 'Ready', 'Closed'];
+// The same steps catalog requests go through, so every ticket is queued and scheduled alike.
+export const WP_STATUSES: WirePullStatus[] = ['Submitted', 'Scheduled', 'In Build', 'Ready', 'Closed'];
 export const MAX_FOOTAGE = 2000;
 export const MAX_CIRCUIT = 84;   // largest panel the shop sees
 export const MAX_BOXES = 80;
@@ -366,6 +367,8 @@ export interface WirePullSheet {
   priority: 'Standard' | 'Hot';
   notes: string;
   status: WirePullStatus;
+  week?: string | null; // build week (its Monday) once it is on the schedule
+  byUser?: string;     // username of whoever submitted it (absent on older sheets)
   boxes: BoxRow[];
   files?: FileMeta[];  // attached panel schedules (absent on older sheets)
   createdAt: string;
