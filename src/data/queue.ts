@@ -5,6 +5,7 @@ import { STATUSES, itemOf, pieces, type PrefabRequest, type Status } from './mod
 import { buildReport, fmtFeet, wireSpecLabel, type WirePullSheet } from './wirepulls';
 import { ticketTotals, fillBuild, type WiremoldTicket } from './wiremold';
 import { pieceCount, itemSummary, type BendTicket } from './bendtickets';
+import type { HistoryEvent } from './history';
 
 export type Kind = 'request' | 'wirepull' | 'wiremold' | 'bend';
 export const KINDS: { v: Kind; label: string; one: string }[] = [
@@ -26,6 +27,7 @@ export interface QueueItem {
   status: Status;
   week: string | null;
   createdAt: string;
+  history?: HistoryEvent[];
   spec?: string;              // job spec profile (catalog requests)
   summary: string;            // what is on it, in a line
   size: string;               // '12 pcs', '6 wires · 960 ft', '3 runs · 11 devices', '8 bends'
@@ -41,7 +43,7 @@ function fromRequest(r: PrefabRequest): QueueItem {
   const n = pieces(r);
   return {
     kind: 'request', id: r.id, job: r.job, by: r.by, byUser: (r as any).byUser, needBy: r.needBy, priority: r.priority,
-    status: asStatus(r.status), week: r.week || null, createdAt: (r as any).createdAt || '',
+    status: asStatus(r.status), week: r.week || null, createdAt: (r as any).createdAt || '', history: r.history,
     spec: r.profileName || undefined,
     summary: clip(r.lines.map(l => `${l.qty}× ${itemOf(l.assemblyId)?.title || l.assemblyId}`).join(' · ')),
     size: plural(n, 'pc', 'pcs'), pcs: n
@@ -60,7 +62,7 @@ function fromWirePull(s: WirePullSheet): QueueItem {
     .filter(Boolean).join(' · ');
   return {
     kind: 'wirepull', id: s.id, job: s.job, by: s.by, byUser: s.byUser, needBy: s.needBy, priority: s.priority,
-    status: asStatus(s.status), week: s.week || null, createdAt: s.createdAt || '',
+    status: asStatus(s.status), week: s.week || null, createdAt: s.createdAt || '', history: s.history,
     summary: clip(where), size, pcs: 0
   };
 }
@@ -76,7 +78,7 @@ function fromWiremold(t: WiremoldTicket): QueueItem {
   } catch { /* an odd older ticket still lists, just without totals */ }
   return {
     kind: 'wiremold', id: t.id, job: t.job, by: t.by, byUser: t.byUser, needBy: t.needBy, priority: t.priority,
-    status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '',
+    status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '', history: t.history,
     summary: clip(summary), size, pcs: 0
   };
 }
@@ -85,7 +87,7 @@ function fromBends(t: BendTicket): QueueItem {
   const n = pieceCount(t.items);
   return {
     kind: 'bend', id: t.id, job: t.job, by: t.by, byUser: t.byUser, needBy: t.needBy, priority: t.priority,
-    status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '',
+    status: asStatus(t.status), week: t.week || null, createdAt: t.createdAt || '', history: t.history,
     summary: clip(t.items.map(b => `${b.qty}× ${b.label ? b.label + ' — ' : ''}${itemSummary(b)}`).join(' · ')),
     size: plural(n, 'bend'), pcs: 0
   };

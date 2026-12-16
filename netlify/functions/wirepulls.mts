@@ -6,6 +6,7 @@ import {
 } from '../../src/data/wirepulls.ts';
 import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
 import { applyPatch } from '../lib/schedule.mts';
+import { logChange, submittedEvent } from '../../src/data/history.ts';
 
 // The rows a pull sheet adds to its email: where it is, and how much wire.
 function emailDetails(rec: any): Detail[] {
@@ -91,7 +92,8 @@ export default async function handler(req: Request, _context: any) {
       week: null, // set when prefab puts it on the build schedule
       files: [],
       createdAt: new Date().toISOString()
-    };
+    } as any;
+    record.history = [submittedEvent(user.name, record.createdAt)];
     await store.setJSON(sheetId, record);
     await notifyNew(req, 'wirepull', record, user, () => emailDetails(record));
     return json({ sheet: record }, 201);
@@ -164,9 +166,10 @@ export default async function handler(req: Request, _context: any) {
       let body: any;
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
       if ('status' in body && !WP_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
-      const before = rec.status;
+      const before = rec.status, weekBefore = rec.week;
       const bad = applyPatch(rec, body);
       if (bad) return json({ error: bad }, 400);
+      logChange(rec, { status: before, week: weekBefore }, user.name);
       await store.setJSON(id, rec);
       await notifyStatus(req, 'wirepull', rec, before, user, () => emailDetails(rec));
       return json({ sheet: rec });

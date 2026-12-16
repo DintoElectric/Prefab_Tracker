@@ -12,6 +12,7 @@ import { fmtDate, weekLabel, type SessionUser } from '../data/model';
 import { usePeople, Submitter } from '../lib/people';
 import { api } from '../lib/api';
 import { StatusTag, PrioTag } from '../lib/ui';
+import { TicketHistory } from '../lib/History';
 import { BendDiagram } from './BendDiagram';
 import '../styles/bends.css';
 
@@ -115,6 +116,8 @@ function TicketCard({ ticket, canWork, isAdmin, startOpen, onAdvance, onDelete, 
           {ticket.notes.trim() && <div className="bd-tnotes"><strong>Notes: </strong>{ticket.notes}</div>}
         </div>
       )}
+      {open && <TicketHistory ticket={ticket} />}
+
       <div className="bd-acts noprint">
         <button className="btn btn-secondary btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide bends' : 'Open bends'}</button>
         {open && <button className="btn btn-secondary btn-sm" onClick={() => onPrint(ticket.id)}>Print</button>}

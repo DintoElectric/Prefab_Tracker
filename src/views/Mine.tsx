@@ -1,5 +1,6 @@
 import { STATUSES, itemOf, fmtDate, weekLabel, pieces, type PrefabRequest } from '../data/model';
 import { StatusTag, PrioTag } from '../lib/ui';
+import { TicketHistory } from '../lib/History';
 
 export function Mine({ requests, isAdmin }: { requests: PrefabRequest[]; isAdmin: boolean }) {
   return (
@@ -35,6 +36,7 @@ export function Mine({ requests, isAdmin }: { requests: PrefabRequest[]; isAdmin
                 </span>
               ))}
             </div>
+            <TicketHistory ticket={r} />
           </div>
         );
       })}

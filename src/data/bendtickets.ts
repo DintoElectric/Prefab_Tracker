@@ -7,6 +7,7 @@
 //
 // Shared by the Bends screen and the bends Netlify function, so the screen and
 // the server always agree on what a valid ticket is.
+import type { HistoryEvent } from './history';
 import {
   computeBend, bendSummary, emptyInput, BEND_TYPES, BEND_SIZES, BEND_MATERIALS,
   type BendInput, type BendType, type ConduitSize, type BendMaterial
@@ -38,6 +39,7 @@ export interface BendTicket {
   week?: string | null;  // build week (its Monday) once it is on the schedule
   items: BendItem[];
   createdAt: string;
+  history?: HistoryEvent[]; // dated record of every schedule and status change
 }
 
 export const pieceCount = (items: { qty: number }[]) => items.reduce((n, b) => n + (Number(b.qty) || 0), 0);

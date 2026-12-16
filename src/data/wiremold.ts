@@ -34,6 +34,7 @@
 //
 // Imported by BOTH the browser and the Netlify function, so it must stay pure —
 // no DOM, no React, no Node-only APIs.
+import type { HistoryEvent } from './history';
 
 export type FeedEnd = 'left' | 'right' | 'both';
 export type WireRole = 'hot' | 'neutral' | 'ground' | 'isoground' | 'superground';
@@ -1023,6 +1024,7 @@ export interface WiremoldTicket {
   byUser?: string;       // username of whoever submitted it (absent on older tickets)
   builds: WiremoldBuild[];
   createdAt: string;
+  history?: HistoryEvent[]; // dated record of every schedule and status change
 }
 
 export type CleanTicket =

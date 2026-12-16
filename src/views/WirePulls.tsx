@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, type SessionUser } from '../data/model';
 import { StatusTag, PrioTag } from '../lib/ui';
+import { TicketHistory } from '../lib/History';
 import { usePeople, Submitter } from '../lib/people';
 import { api } from '../lib/api';
 import {
@@ -704,6 +705,8 @@ function SheetCard({ sheet, canWork, canAttach, isAdmin, startOpen, flash, onAdv
           {sheet.notes.trim() && <div className="wp-notes"><strong>Notes: </strong>{sheet.notes}</div>}
         </div>
       )}
+
+      {open && <TicketHistory ticket={sheet} />}
 
       <div className="wp-sheet-acts noprint">
         <button className="btn btn-secondary btn-sm" onClick={() => setOpen(o => !o)}>

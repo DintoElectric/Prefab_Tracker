@@ -3,6 +3,7 @@ import {
   MFGS, CLASS_LABEL, type PrefabRequest, type MaterialRow
 } from '../data/model';
 import { Thumb, CodeStrip } from '../lib/ui';
+import { TicketHistory } from '../lib/History';
 import { usePeople, Submitter } from '../lib/people';
 
 export function Ticket({ req, tplFor, onBack, onSetMfg }: {
@@ -145,6 +146,8 @@ export function Ticket({ req, tplFor, onBack, onSetMfg }: {
             </table>
           </div>
         )}
+
+        <TicketHistory ticket={req} />
 
         <div className="tk-sign">
           <div>

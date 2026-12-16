@@ -8,9 +8,10 @@
 
 export const TICKET_STATUSES = ['Submitted', 'Scheduled', 'In Build', 'Ready', 'Closed'];
 
-// Monday of this week, as a local calendar date.
-export const isoMonday = () => {
-  const x = new Date();
+// Monday of this week, as a calendar date in the shop's time zone (the server's
+// own clock is UTC, which is already next week on a Sunday evening here).
+export const isoMonday = (now = new Date()) => {
+  const x = new Date(now.toLocaleDateString('en-US', { timeZone: 'America/New_York' }));
   const day = (x.getDay() + 6) % 7;
   x.setDate(x.getDate() - day);
   const y = x.getFullYear(), m = String(x.getMonth() + 1).padStart(2, '0'), d = String(x.getDate()).padStart(2, '0');

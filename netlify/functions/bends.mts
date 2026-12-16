@@ -2,6 +2,7 @@ import { getStore } from '@netlify/blobs';
 import { configStore, currentUser, json, unauthorized, forbidden } from '../lib/store.mts';
 import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
 import { applyPatch } from '../lib/schedule.mts';
+import { logChange, submittedEvent } from '../../src/data/history.ts';
 import { cleanBendTicketInput, fillTicket, pieceCount, BD_STATUSES } from '../../src/data/bendtickets.ts';
 
 // One blob per bend ticket, keyed by its BD- number. A ticket holds a list of
@@ -77,7 +78,8 @@ export default async function handler(req: Request, _context: any) {
       status: 'Submitted',
       week: null,
       createdAt: new Date().toISOString()
-    };
+    } as any;
+    record.history = [submittedEvent(user.name, record.createdAt)];
     await store.setJSON(ticketId, record);
     await notifyNew(req, 'bend', record, user, () => emailDetails(record));
     return json({ ticket: record }, 201);
@@ -95,9 +97,10 @@ export default async function handler(req: Request, _context: any) {
       let body: any;
       try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
       if ('status' in body && !BD_STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
-      const before = rec.status;
+      const before = rec.status, weekBefore = rec.week;
       const bad = applyPatch(rec, body);
       if (bad) return json({ error: bad }, 400);
+      logChange(rec, { status: before, week: weekBefore }, user.name);
       await store.setJSON(id, rec);
       await notifyStatus(req, 'bend', rec, before, user, () => emailDetails(rec));
       return json({ ticket: fillTicket(rec) });

@@ -15,6 +15,7 @@ import { Review, type Hdr } from './views/Review';
 import { Mine } from './views/Mine';
 import { Queue } from './views/Queue';
 import { Schedule } from './views/Schedule';
+import { History } from './views/History';
 import { Ticket } from './views/Ticket';
 import { Materials } from './views/Materials';
 import { Users } from './views/Users';
@@ -31,7 +32,7 @@ const ROLE_TAG: Record<string, { cls: string; label: string }> = {
 };
 const TAB_LABEL: Record<string, string> = {
   catalog: 'Catalog', review: 'Requests', mine: 'Mine', queue: 'Queue',
-  schedule: 'Schedule', ticket: 'Ticket', bends: 'Bends', wirepulls: 'Wire Pulls', wiremold: 'Wiremold', materials: 'Materials', profiles: 'Profiles', users: 'Users'
+  schedule: 'Schedule', history: 'History', ticket: 'Ticket', bends: 'Bends', wirepulls: 'Wire Pulls', wiremold: 'Wiremold', materials: 'Materials', profiles: 'Profiles', users: 'Users'
 };
 
 interface CartDraft { hdr: Hdr; lines: RequestLine[]; }
@@ -134,15 +135,15 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const t = window.setInterval(() => {
-      if (['queue', 'schedule', 'mine'].includes(view)) refresh();
-      if (['queue', 'schedule'].includes(view)) refreshTickets();
+      if (['queue', 'schedule', 'history', 'mine'].includes(view)) refresh();
+      if (['queue', 'schedule', 'history'].includes(view)) refreshTickets();
     }, 30000);
     return () => window.clearInterval(t);
   }, [user, view, refresh, refreshTickets]);
 
   // Coming back to the Queue or Schedule from another tab, pick up what changed there.
   useEffect(() => {
-    if (user && ['queue', 'schedule'].includes(view)) refreshTickets();
+    if (user && ['queue', 'schedule', 'history'].includes(view)) refreshTickets();
   }, [view]);
 
   const persistCart = (lines: RequestLine[], h: Hdr) => {
@@ -381,6 +382,7 @@ export default function App() {
         {effectiveView === 'schedule' && (
           <Schedule items={items} onSchedule={scheduleItem} onAdvance={advanceItem} onOpen={openItem} />
         )}
+        {effectiveView === 'history' && <History items={items} onOpen={openItem} />}
         {effectiveView === 'ticket' && ticketReq && (
           <Ticket req={ticketReq} tplFor={tplFor}
             onBack={() => setView('queue')}

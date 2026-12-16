@@ -24,6 +24,7 @@
 //
 // This file is imported by BOTH the browser and the Netlify function, so it
 // must stay pure — no DOM, no React, no Node-only APIs.
+import type { HistoryEvent } from './history';
 
 export type VoltageSystem = '208Y/120' | '480Y/277';
 export type WirePullStatus = 'Submitted' | 'Scheduled' | 'In Build' | 'Ready' | 'Closed';
@@ -371,6 +372,7 @@ export interface WirePullSheet {
   byUser?: string;     // username of whoever submitted it (absent on older sheets)
   boxes: BoxRow[];
   files?: FileMeta[];  // attached panel schedules (absent on older sheets)
+  history?: HistoryEvent[]; // dated record of every schedule and status change
   createdAt: string;
 }
 

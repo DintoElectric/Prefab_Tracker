@@ -3,6 +3,8 @@ import {
   type SpecProfileRecord
 } from '../lib/store.mts';
 import { notifyNew, notifyStatus, fmtDay, type Detail } from '../lib/notify.mts';
+import { isoMonday } from '../lib/schedule.mts';
+import { logChange, submittedEvent } from '../../src/data/history.ts';
 
 // The rows a request adds to its email: how much is on it, its job spec, and —
 // once it is on the schedule — its build week.
@@ -16,13 +18,6 @@ function emailDetails(rec: any): Detail[] {
 }
 
 const STATUSES = ['Submitted', 'Scheduled', 'In Build', 'Ready', 'Closed'];
-const isoMonday = () => {
-  const x = new Date();
-  const day = (x.getDay() + 6) % 7;
-  x.setDate(x.getDate() - day);
-  const y = x.getFullYear(), m = String(x.getMonth() + 1).padStart(2, '0'), d = String(x.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
 
 async function loadAll() {
   const store = requestsStore();
@@ -139,7 +134,8 @@ export default async function handler(req: Request, context: any) {
       profileId,
       profileName,
       createdAt: new Date().toISOString()
-    };
+    } as any;
+    record.history = [submittedEvent(user.name, record.createdAt)];
     await store.setJSON(reqId, record);
     await notifyNew(req, 'request', record, user, () => emailDetails(record));
     return json({ request: record }, 201);
@@ -158,9 +154,10 @@ export default async function handler(req: Request, context: any) {
       if ('status' in body) {
         if (user.role === 'foreman') return forbidden();
         if (!STATUSES.includes(body.status)) return json({ error: 'Unknown status' }, 400);
-        const before = rec.status;
+        const before = rec.status, weekBefore = rec.week;
         rec.status = body.status;
         if (rec.status === 'Scheduled' && !rec.week) rec.week = isoMonday();
+        logChange(rec, { status: before, week: weekBefore }, user.name);
         await store.setJSON(id, rec);
         await notifyStatus(req, 'request', rec, before, user, () => emailDetails(rec));
         return json({ request: rec });
@@ -169,7 +166,7 @@ export default async function handler(req: Request, context: any) {
       // Build-week assignment / clearing — prefab & admin only.
       if ('week' in body) {
         if (user.role === 'foreman') return forbidden();
-        const before = rec.status;
+        const before = rec.status, weekBefore = rec.week;
         if (body.week === null) {
           rec.week = null;
           rec.status = 'Submitted';
@@ -178,6 +175,7 @@ export default async function handler(req: Request, context: any) {
           rec.week = body.week;
           if (rec.status === 'Submitted') rec.status = 'Scheduled';
         }
+        logChange(rec, { status: before, week: weekBefore }, user.name);
         await store.setJSON(id, rec);
         // putting a request on the schedule is what moves it to Scheduled
         await notifyStatus(req, 'request', rec, before, user, () => emailDetails(rec));

@@ -1,4 +1,5 @@
 // Domain model — values lifted verbatim from the design handoff's data-model.js.
+import type { HistoryEvent } from './history';
 
 export type Role = 'foreman' | 'prefab' | 'admin';
 export type AssemblyKind = 'box' | 'conduit' | 'bracket' | 'whip' | 'hardware' | 'panel' | 'tempcart';
@@ -61,6 +62,7 @@ export interface PrefabRequest {
   lines: RequestLine[];
   profileId?: string | null;   // job spec profile the request was built under
   profileName?: string | null; // snapshot of the profile name at submit time
+  history?: HistoryEvent[]; // dated record of every schedule and status change
 }
 
 // ── Job spec profiles — admin-defined allow-lists that narrow the catalog ──
@@ -308,8 +310,8 @@ export const SCHEMAS: Record<AssemblyKind, OptionField[]> = {
 // Tab order, left to right, for each role.
 export const ROLE_VIEWS: Record<Role, string[]> = {
   foreman: ['catalog', 'bends', 'wirepulls', 'wiremold', 'mine', 'review'],
-  prefab: ['bends', 'wirepulls', 'wiremold', 'queue', 'schedule', 'ticket'],
-  admin: ['catalog', 'bends', 'wirepulls', 'wiremold', 'mine', 'review', 'queue', 'schedule', 'ticket', 'materials', 'profiles', 'users']
+  prefab: ['bends', 'wirepulls', 'wiremold', 'queue', 'schedule', 'history', 'ticket'],
+  admin: ['catalog', 'bends', 'wirepulls', 'wiremold', 'mine', 'review', 'queue', 'schedule', 'history', 'ticket', 'materials', 'profiles', 'users']
 };
 
 // The tab each role lands on after signing in (and falls back to). Kept
